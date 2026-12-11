@@ -4522,7 +4522,7 @@ async function handleTelegramMenuAction(
     clean === '/referral' ||
     clean === 'menu_invite'
   ) {
-    const baseApp = (appUrl || SHARED_APP_URL || 'https://sun-bingo-faap.onrender.com').replace(/\/$/, '');
+    const baseApp = (appUrl || SHARED_APP_URL || 'https://sun-games.onrender.com').replace(/\/$/, '');
     const myRefCode = currentPlayer.phone?.slice(-6) || 'SUN';
     const webInviteLink = `${baseApp}/?ref=${myRefCode}`;
     const botInfo = activeBots.get(token);
@@ -6544,7 +6544,11 @@ function loadRenderDeployConfig(): RenderDeployConfig {
       const parsed = JSON.parse(fs.readFileSync(RENDER_DEPLOY_CONFIG_PATH, 'utf-8'));
       return {
         deployHookUrl: String(parsed?.deployHookUrl || process.env.RENDER_DEPLOY_HOOK_URL || '').trim(),
-        renderAppUrl: String(parsed?.renderAppUrl || 'https://sun-bingo-faap.onrender.com').trim(),
+        renderAppUrl: String(
+          parsed?.renderAppUrl && parsed.renderAppUrl !== 'https://sun-bingo-faap.onrender.com'
+            ? parsed.renderAppUrl
+            : 'https://sun-games.onrender.com'
+        ).trim(),
         lastDeployAt: typeof parsed?.lastDeployAt === 'number' ? parsed.lastDeployAt : undefined,
         lastDeployStatus: typeof parsed?.lastDeployStatus === 'string' ? parsed.lastDeployStatus : undefined,
       };
@@ -6552,7 +6556,7 @@ function loadRenderDeployConfig(): RenderDeployConfig {
   } catch {}
   return {
     deployHookUrl: String(process.env.RENDER_DEPLOY_HOOK_URL || '').trim(),
-    renderAppUrl: 'https://sun-bingo-faap.onrender.com',
+    renderAppUrl: 'https://sun-games.onrender.com',
   };
 }
 
@@ -9192,7 +9196,7 @@ app.get('/api/webhook/sms/logs', (req, res) => {
   const caller = requireAdminPermission(req, res, 'canViewWebhook');
   if (!caller) return;
   if (caller.role === 'super_admin') {
-    const host = req.get('x-forwarded-host') || req.get('host') || 'sun-bingo-faap.onrender.com';
+    const host = req.get('x-forwarded-host') || req.get('host') || 'sun-games.onrender.com';
     const fwdProto = (req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase();
     const proto =
       fwdProto === 'https' || req.protocol === 'https' || host.includes('run.app') || host.includes('render.com')
@@ -14926,7 +14930,7 @@ async function startServer() {
   setInterval(() => {
     const urls = [
       process.env.RENDER_EXTERNAL_URL,
-      'https://sun-bingo-faap.onrender.com',
+      'https://sun-games.onrender.com',
       SHARED_APP_URL,
       lastKnownLiveHost,
     ].filter(Boolean) as string[];
@@ -15386,14 +15390,14 @@ async function startServer() {
 
   app.get('/robots.txt', (req, res) => {
     const proto = req.get('x-forwarded-proto') || req.protocol || 'https';
-    const host = req.get('x-forwarded-host') || req.get('host') || 'sun-bingo-faap.onrender.com';
+    const host = req.get('x-forwarded-host') || req.get('host') || 'sun-games.onrender.com';
     const base = host.includes('localhost') ? `${proto}://${host}` : `https://${host}`;
     res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${base}/sitemap.xml\n`);
   });
 
   app.get('/sitemap.xml', (req, res) => {
     const proto = req.get('x-forwarded-proto') || req.protocol || 'https';
-    const host = req.get('x-forwarded-host') || req.get('host') || 'sun-bingo-faap.onrender.com';
+    const host = req.get('x-forwarded-host') || req.get('host') || 'sun-games.onrender.com';
     const base = host.includes('localhost') ? `${proto}://${host}` : `https://${host}`;
     res.type('application/xml').send(
       `<?xml version="1.0" encoding="UTF-8"?>\n` +

@@ -638,7 +638,7 @@ export const ProfileAndSettingsView: React.FC<ProfileAndSettingsViewProps> = ({
   };
 
   const getReferralLink = () => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://sun-bingo-faap.onrender.com';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://sun-games.onrender.com';
     return `${origin}/?ref=${encodeURIComponent(currentUser.referralCode || currentUser.phone || 'SUN')}`;
   };
 
