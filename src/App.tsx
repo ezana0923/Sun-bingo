@@ -2716,13 +2716,24 @@ export default function App() {
                       .then((data) => {
                         if (data?.ok && Array.isArray(data.transactions)) {
                           mergeGlobalTransactions(data.transactions);
+                        } else if (data?.error) {
+                          setGlobalWalletNotice(data.error);
                         }
                         refreshAdminLiveState();
                       })
-                      .catch(() => {});
+                      .catch(() => {
+                        refreshAdminLiveState();
+                      });
                   }}
                   onApproveAllPending={() => {
-                    const pendingList = sharedTransactions.filter((t) => t.status === 'pending');
+                    const sess = getAdminSession();
+                    const pendingList = sharedTransactions.filter((t) => {
+                      if (t.status !== 'pending') return false;
+                      if (sess?.role === 'agent' && sess.agentId) {
+                        return t.agentId === sess.agentId || t.processedByAgentId === sess.agentId;
+                      }
+                      return true;
+                    });
                     pendingList.forEach((tx) => {
                       fetch(buildApiUrl('/api/transactions/approve'), {
                         method: 'POST',
@@ -3673,7 +3684,7 @@ export default function App() {
                 initialSubTab={globalWalletTab}
                 requireAdminApproval={requireDepositApproval}
                 bankAccounts={bankAccounts}
-                onSubmitDeposit={async (method, amount, refNumber, fullSms) => {
+                onSubmitDeposit={async (method, amount, refNumber, fullSms, bankMeta) => {
                   const me = sharedUsersRef.current[0];
                   if (!me) return { ok: false, error: '⚠️ የተጫዋች መለያ አልተገኘም።' };
                   const tempId = `ftx-${Date.now()}`;
@@ -3687,6 +3698,8 @@ export default function App() {
                     amount,
                     referenceNumber: refNumber,
                     fullSmsText: fullSms,
+                    ...(bankMeta?.bankAccountId ? { bankAccountId: bankMeta.bankAccountId } : {}),
+                    ...(bankMeta?.agentId ? { agentId: bankMeta.agentId, agentName: bankMeta.agentName } : {}),
                     status: 'pending',
                     timestamp: new Date().toLocaleString(),
                   };
@@ -3704,6 +3717,8 @@ export default function App() {
                         amount,
                         referenceNumber: refNumber,
                         fullSmsText: fullSms,
+                        ...(bankMeta?.bankAccountId ? { bankAccountId: bankMeta.bankAccountId } : {}),
+                        ...(bankMeta?.agentId ? { agentId: bankMeta.agentId, agentName: bankMeta.agentName } : {}),
                       }),
                     });
                     const data = await r.json();
@@ -3762,7 +3777,7 @@ export default function App() {
                     return { ok: false, error: netErr };
                   }
                 }}
-                onSubmitWithdraw={async (method, amount, accountNumber) => {
+                onSubmitWithdraw={async (method, amount, accountNumber, bankMeta) => {
                   const me = sharedUsersRef.current[0];
                   if (!me) return { ok: false, error: '⚠️ የተጫዋች መለያ አልተገኘም።' };
                   const txStatus: 'pending' | 'approved' = requireDepositApproval ? 'pending' : 'approved';
@@ -3776,6 +3791,8 @@ export default function App() {
                     method,
                     amount,
                     referenceNumber: accountNumber,
+                    ...(bankMeta?.bankAccountId ? { bankAccountId: bankMeta.bankAccountId } : {}),
+                    ...(bankMeta?.agentId ? { agentId: bankMeta.agentId, agentName: bankMeta.agentName } : {}),
                     status: txStatus,
                     timestamp: new Date().toLocaleString(),
                   };
@@ -3799,6 +3816,8 @@ export default function App() {
                         method,
                         amount,
                         referenceNumber: accountNumber,
+                        ...(bankMeta?.bankAccountId ? { bankAccountId: bankMeta.bankAccountId } : {}),
+                        ...(bankMeta?.agentId ? { agentId: bankMeta.agentId, agentName: bankMeta.agentName } : {}),
                       }),
                     });
                     const data = await r.json();

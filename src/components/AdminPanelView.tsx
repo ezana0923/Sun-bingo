@@ -60,6 +60,7 @@ import {
   AdminSessionInfo,
   AgentAdminPermissions,
   AgentAdminSummary,
+  AgentFinancialStats,
   buildApiUrl,
   clearAdminSession,
   dispatchServerRoomAction,
@@ -969,6 +970,37 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       .catch(() => {});
   };
 
+  const [agentOwnStats, setAgentOwnStats] = useState<AgentFinancialStats | null>(null);
+  const [agentOwnTransactions, setAgentOwnTransactions] = useState<TransactionRecord[] | null>(null);
+  const [txOwnerFilter, setTxOwnerFilter] = useState<string>('all');
+
+  const fetchAgentDashboardData = React.useCallback(async () => {
+    if (!isAdminAuthenticated) return;
+    try {
+      const res = await fetch(buildApiUrl('/api/agent/dashboard'), {
+        headers: getAdminAuthHeaders(),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        if (isAgent) {
+          if (data.stats) setAgentOwnStats(data.stats);
+          if (Array.isArray(data.transactions)) {
+            setAgentOwnTransactions(data.transactions);
+          }
+        } else if (isSuperAdmin && Array.isArray(data.perAgentStats)) {
+          setAgentAdmins((prev) =>
+            prev.map((ag) => {
+              const matched = data.perAgentStats.find((s: AgentFinancialStats) => s.agentId === ag.id);
+              return matched ? { ...ag, stats: matched } : ag;
+            })
+          );
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, [isAdminAuthenticated, isAgent, isSuperAdmin]);
+
   const fetchAgentAdmins = React.useCallback(async () => {
     if (!isSuperAdmin) return;
     setIsLoadingAgents(true);
@@ -988,10 +1020,20 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   }, [isSuperAdmin]);
 
   useEffect(() => {
-    if (!isAdminAuthenticated || !isSuperAdmin) return;
-    refreshServerHealthStatus();
-    fetchAgentAdmins();
-  }, [isAdminAuthenticated, isSuperAdmin, fetchAgentAdmins]);
+    if (!isAdminAuthenticated) {
+      setAgentOwnStats(null);
+      setAgentOwnTransactions(null);
+      setTxOwnerFilter('all');
+      setAdminTxTypeFilter('all');
+      return;
+    }
+    setAdminTxTypeFilter('all');
+    fetchAgentDashboardData();
+    if (isSuperAdmin) {
+      refreshServerHealthStatus();
+      fetchAgentAdmins();
+    }
+  }, [isAdminAuthenticated, isSuperAdmin, isAgent, adminSession?.agentId, fetchAgentAdmins, fetchAgentDashboardData]);
 
   const handleSaveRenderHook = async () => {
     if (!isSuperAdmin) return;
@@ -1264,14 +1306,62 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     );
   }
 
-  // Computed metrics for Overview & Badges
-  const depositsList = transactions.filter((t) => t.type === 'deposit');
-  const withdrawalsList = transactions.filter((t) => t.type === 'withdraw');
-  const transfersList = transactions.filter((t) => t.type === 'transfer');
-  const winsList = transactions.filter((t) => t.type === 'win');
-  const betsList = transactions.filter((t) => t.type === 'bet');
+  // Owned Bank IDs and Agent-Scoped Transactions
+  const agentOwnedBankIds = React.useMemo(() => {
+    if (!isAgent || !adminSession?.agentId) return new Set<string>();
+    return new Set(
+      bankAccounts
+        .filter((b) => b.ownerAgentId === adminSession.agentId)
+        .map((b) => b.id)
+    );
+  }, [isAgent, adminSession?.agentId, bankAccounts]);
+
+  const scopedTransactions = React.useMemo(() => {
+    if (!isAgent) return transactions;
+    const myId = adminSession?.agentId;
+    if (!myId) return [];
+    const belongsToAgent = (t: TransactionRecord) =>
+      t.agentId === myId ||
+      t.processedByAgentId === myId ||
+      Boolean(t.bankAccountId && agentOwnedBankIds.has(t.bankAccountId));
+
+    const mergedMap = new Map<string, TransactionRecord>();
+    if (Array.isArray(agentOwnTransactions)) {
+      for (const t of agentOwnTransactions) {
+        if (belongsToAgent(t) || t.type === 'deposit' || t.type === 'withdraw') {
+          mergedMap.set(t.id, t);
+        }
+      }
+    }
+    for (const t of transactions) {
+      if (belongsToAgent(t)) {
+        mergedMap.set(t.id, t);
+      }
+    }
+    return Array.from(mergedMap.values());
+  }, [isAgent, adminSession?.agentId, agentOwnedBankIds, agentOwnTransactions, transactions]);
+
+  const superAdminOwnerFilteredTransactions = React.useMemo(() => {
+    if (isAgent || txOwnerFilter === 'all') return scopedTransactions;
+    if (txOwnerFilter === 'main') {
+      return scopedTransactions.filter((t) => !t.agentId);
+    }
+    return scopedTransactions.filter(
+      (t) => t.agentId === txOwnerFilter || t.processedByAgentId === txOwnerFilter
+    );
+  }, [isAgent, txOwnerFilter, scopedTransactions]);
+
+  // Computed metrics for Overview & Badges (Strictly scoped when logged in as Agent)
+  const depositsList = superAdminOwnerFilteredTransactions.filter((t) => t.type === 'deposit');
+  const withdrawalsList = superAdminOwnerFilteredTransactions.filter((t) => t.type === 'withdraw');
+  const transfersList = superAdminOwnerFilteredTransactions.filter((t) => t.type === 'transfer');
+  const winsList = superAdminOwnerFilteredTransactions.filter((t) => t.type === 'win');
+  const betsList = superAdminOwnerFilteredTransactions.filter((t) => t.type === 'bet');
   const pendingDepositsCount = depositsList.filter((t) => t.status === 'pending').length;
   const pendingWithdrawalsCount = withdrawalsList.filter((t) => t.status === 'pending').length;
+  const approvedDepositsCount = depositsList.filter((t) => t.status === 'approved').length;
+  const approvedWithdrawalsCount = withdrawalsList.filter((t) => t.status === 'approved').length;
+  const rejectedTransactionsCount = superAdminOwnerFilteredTransactions.filter((t) => t.status === 'rejected').length;
 
   const totalDepositsApproved = depositsList
     .filter((t) => t.status === 'approved')
@@ -1288,6 +1378,20 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const totalBetsApproved = betsList
     .filter((t) => t.status === 'approved')
     .reduce((acc, t) => acc + t.amount, 0);
+
+  const todayIsoPrefix = new Date().toISOString().slice(0, 10);
+  const agentTodayDeposits = isAgent
+    ? agentOwnStats?.todayDeposits ??
+      depositsList
+        .filter((t) => t.status === 'approved' && (t.timestamp || '').includes(todayIsoPrefix))
+        .reduce((acc, t) => acc + (Number(t.amount) || 0), 0)
+    : 0;
+  const agentTodayWithdrawals = isAgent
+    ? agentOwnStats?.todayWithdrawals ??
+      withdrawalsList
+        .filter((t) => t.status === 'approved' && (t.timestamp || '').includes(todayIsoPrefix))
+        .reduce((acc, t) => acc + (Number(t.amount) || 0), 0)
+    : 0;
 
   const mergedOnlineUsers: OnlineUserPresenceItem[] = React.useMemo(() => {
     const source = onlineUsers.length > 0 ? onlineUsers : fetchedOnlineUsers;
@@ -1343,12 +1447,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     return at.overview.gameHome;
   };
 
-  const totalSystemProfit = Math.max(
-    houseEarningsTotal,
-    Number((totalDepositsApproved - totalWithdrawalsApproved).toFixed(2))
-  );
+  const totalSystemProfit = isAgent
+    ? Number((totalDepositsApproved - totalWithdrawalsApproved).toFixed(2))
+    : Math.max(
+        houseEarningsTotal,
+        Number((totalDepositsApproved - totalWithdrawalsApproved).toFixed(2))
+      );
 
-  // 30-Day Daily Revenue Trend Data for Recharts Line Chart
+  // 30-Day Daily Revenue Trend Data for Recharts Line Chart (Scoped to Agent when logged in as Agent)
   const dailyRevenueData = React.useMemo(() => {
     const list: {
       date: string;
@@ -1368,7 +1474,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       const shortLabel = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
       // Match transactions that happened on this day
-      const dayTxs = transactions.filter((t) => {
+      const dayTxs = scopedTransactions.filter((t) => {
         if (!t.timestamp) return false;
         return t.timestamp.includes(isoDate) || t.timestamp.startsWith(isoDate);
       });
@@ -1393,9 +1499,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       });
     }
 
-    // If transactions array doesn't have sufficient historical days yet, synthesize a realistic 30-day baseline curve reflecting active server operations
+    // For Super Admin only: synthesize baseline curve if no history exists yet; Agents always see real 0 values
     const totalDepositsCalc = list.reduce((acc, d) => acc + d.deposits, 0);
-    if (totalDepositsCalc === 0) {
+    if (totalDepositsCalc === 0 && !isAgent) {
       const sampleDailyDeposits = [
         450, 520, 610, 480, 750, 890, 640, 920, 850, 1100,
         950, 1200, 1050, 1350, 1250, 1400, 1300, 1600, 1500, 1750,
@@ -1416,7 +1522,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     }
 
     return list;
-  }, [transactions]);
+  }, [scopedTransactions, isAgent]);
 
   const total30DayNet = dailyRevenueData.reduce((acc, d) => acc + d.netRevenue, 0);
   const total30DayDeposits = dailyRevenueData.reduce((acc, d) => acc + d.deposits, 0);
@@ -1451,7 +1557,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       id: 'banks',
       label: at.tabs.banks,
       icon: <Landmark className="w-4 h-4" />,
-      badge: bankAccounts.length > 0 ? bankAccounts.length : undefined,
+      badge: isAgent
+        ? agentOwnedBankIds.size > 0
+          ? agentOwnedBankIds.size
+          : undefined
+        : bankAccounts.length > 0
+        ? bankAccounts.length
+        : undefined,
     },
     {
       id: 'users',
@@ -1480,7 +1592,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       id: 'transactions',
       label: at.tabs.transactions,
       icon: <History className="w-4 h-4" />,
-      badge: transactions.length > 0 ? transactions.length : undefined,
+      badge: scopedTransactions.length > 0 ? scopedTransactions.length : undefined,
     },
     {
       id: 'sms_webhook',
@@ -1604,6 +1716,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         showToast(`✅ ${amt} ETB በካሽ ለ ${name} (${phone}) ገቢ ተደርጓል!`);
         setCashDepositAmount('500');
         onRefreshLiveState?.();
+        fetchAgentDashboardData();
       } else {
         showToast(data?.error || '❌ ስህተት ተፈጥሯል');
       }
@@ -1754,6 +1867,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         });
       }
       onRefreshLiveState?.();
+      fetchAgentDashboardData();
       showToast(data.statusText || '✅ በ SMS Webhook ተረጋግጦ ጸድቋል!');
     } catch {
       showToast('❌ ከሰርቨር ጋር መገናኘት አልተቻለም!');
@@ -1769,10 +1883,16 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     ) {
       fetchSmsWebhookDetails();
     }
-    if (activeSubTab === 'deposits' || activeSubTab === 'withdrawals' || activeSubTab === 'overview') {
+    if (
+      activeSubTab === 'deposits' ||
+      activeSubTab === 'withdrawals' ||
+      activeSubTab === 'overview' ||
+      activeSubTab === 'transactions'
+    ) {
       onRefreshLiveState?.();
+      fetchAgentDashboardData();
     }
-  }, [activeSubTab, isSuperAdmin, agentPermissions.canViewWebhook, onRefreshLiveState]);
+  }, [activeSubTab, isSuperAdmin, agentPermissions.canViewWebhook, onRefreshLiveState, fetchAgentDashboardData]);
 
   useEffect(() => {
     if (!isAdminAuthenticated) return;
@@ -1982,6 +2102,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               type="button"
               onClick={() => {
                 onRefreshLiveState();
+                fetchAgentDashboardData();
                 showToast(at.common.syncedToast);
               }}
               className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
@@ -2113,7 +2234,109 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <PWAInstallButton isDark={isDark} variant="card" language={activeLang} />
           )}
 
-          {/* Live Online Users & Exact Clock Time / Duration Monitor */}
+          {/* Dedicated Agent Status & Isolated Finance Summary Card */}
+          {isAgent && adminSession && (
+            <div
+              className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
+                isDark
+                  ? 'bg-gradient-to-br from-[#1c1c2c] via-[#171724] to-[#131d22] border-amber-500/40 text-white'
+                  : 'bg-gradient-to-br from-amber-50 to-white border-amber-300 text-slate-900'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm sm:text-base font-black text-amber-400">
+                      🛡️ {at.overview.agentStatusTitle}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 text-[11px] font-black">
+                      🟢 {at.overview.activeStatusBadge}
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-400 flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-slate-200">{adminSession.name}</span>
+                    <span>·</span>
+                    <span className="font-mono-tabular text-amber-300">@{adminSession.username}</span>
+                    <span>·</span>
+                    <span>
+                      {at.overview.myBanksCount}: <b className="text-emerald-400">{agentOwnedBankIds.size}</b>
+                    </span>
+                  </div>
+                </div>
+
+                {canSeeTab('banks') && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubTab('banks')}
+                    className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Landmark className="w-3.5 h-3.5" />
+                    <span>{at.overview.addBankBtn}</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Agent Isolated Metrics Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className={`p-3 rounded-xl border ${isDark ? 'bg-[#12121b] border-slate-800' : 'bg-white border-slate-200'}`}>
+                  <div className="text-[11px] text-slate-400">{at.overview.todayLabel} ({at.transactions.catDeposit})</div>
+                  <div className="text-base sm:text-lg font-black font-mono-tabular text-emerald-400 mt-0.5">
+                    +{agentTodayDeposits.toLocaleString()} Br
+                  </div>
+                </div>
+                <div className={`p-3 rounded-xl border ${isDark ? 'bg-[#12121b] border-slate-800' : 'bg-white border-slate-200'}`}>
+                  <div className="text-[11px] text-slate-400">{at.overview.todayLabel} ({at.transactions.catWithdraw})</div>
+                  <div className="text-base sm:text-lg font-black font-mono-tabular text-orange-400 mt-0.5">
+                    -{agentTodayWithdrawals.toLocaleString()} Br
+                  </div>
+                </div>
+                <div className={`p-3 rounded-xl border ${isDark ? 'bg-[#12121b] border-slate-800' : 'bg-white border-slate-200'}`}>
+                  <div className="text-[11px] text-slate-400">{at.common.pending}</div>
+                  <div className="text-base sm:text-lg font-black font-mono-tabular text-amber-400 mt-0.5">
+                    {pendingDepositsCount} ↓ / {pendingWithdrawalsCount} ↑
+                  </div>
+                </div>
+                <div className={`p-3 rounded-xl border ${isDark ? 'bg-[#12121b] border-slate-800' : 'bg-white border-slate-200'}`}>
+                  <div className="text-[11px] text-slate-400">{at.overview.approvedShort} / {at.overview.rejectedShort}</div>
+                  <div className="text-base sm:text-lg font-black font-mono-tabular text-sky-400 mt-0.5">
+                    ✓ {approvedDepositsCount + approvedWithdrawalsCount} / ✕ {rejectedTransactionsCount}
+                  </div>
+                </div>
+              </div>
+
+              {/* Copyable Player Referral Link Routing Players to Agent's Banks */}
+              {(() => {
+                const origin =
+                  typeof window !== 'undefined' ? window.location.origin : renderAppUrl || 'https://sun-bingo-faap.onrender.com';
+                const agentPlayerUrl = `${origin.replace(/\/$/, '')}/?agent=${encodeURIComponent(adminSession.username)}`;
+                return (
+                  <div className={`p-3 rounded-xl border space-y-1.5 ${isDark ? 'bg-[#12121b] border-slate-800' : 'bg-white border-slate-200'}`}>
+                    <div className="text-[11px] font-bold text-slate-300">{at.overview.agentPlayerLinkLabel}</div>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 text-xs font-mono-tabular text-sky-300 break-all select-all">
+                        {agentPlayerUrl}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(agentPlayerUrl).catch(() => {});
+                          showToast(`✅ ${at.common.copied}`);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-black text-[11px] cursor-pointer flex items-center gap-1 shrink-0"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>{at.common.copy}</span>
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-slate-400">{at.overview.agentPlayerLinkHint}</p>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* Live Online Users & Exact Clock Time / Duration Monitor (Super Admin or Agents with User Permission) */}
+          {(isSuperAdmin || agentPermissions.canManageUsers) && (
           <div
             className={`rounded-2xl border p-4 sm:p-5 space-y-3 ${
               isDark
@@ -2193,8 +2416,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               </div>
             )}
           </div>
+          )}
 
-          {/* Card 1: Total Users */}
+          {/* Card 1: Total Users (Super Admin or Agents with User Permission) */}
+          {(isSuperAdmin || agentPermissions.canManageUsers) && (
           <div
             onClick={() => canSeeTab('users') && setActiveSubTab('users')}
             className={`rounded-2xl border p-5 transition-transform ${canSeeTab('users') ? 'cursor-pointer active:scale-[0.99]' : ''} ${
@@ -2215,8 +2440,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               {users.length}
             </div>
           </div>
+          )}
 
-          {/* Card 2: Total System Profit */}
+          {/* Card 2: Total Profit / Agent Net Balance */}
           <div
             className={`rounded-2xl border p-5 ${
               isDark
@@ -2225,14 +2451,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             }`}
           >
             <div className="text-xs sm:text-sm font-medium text-slate-400">
-              {at.overview.totalProfit}
+              {isAgent ? at.overview.agentNetBalance : at.overview.totalProfit}
             </div>
-            <div className="text-2xl sm:text-3xl font-black font-mono-tabular text-emerald-400 mt-1.5">
-              {totalSystemProfit.toLocaleString()} Br
+            <div className={`text-2xl sm:text-3xl font-black font-mono-tabular mt-1.5 ${totalSystemProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {totalSystemProfit >= 0 ? '' : '-'}{Math.abs(totalSystemProfit).toLocaleString()} Br
             </div>
           </div>
 
-          {/* Card 3: Total Deposits (Approved) */}
+          {/* Card 3: Total Deposits (Approved, scoped to Agent when Agent) */}
           <div
             onClick={() => canSeeTab('deposits') && setActiveSubTab('deposits')}
             className={`rounded-2xl border p-5 transition-transform ${canSeeTab('deposits') ? 'cursor-pointer active:scale-[0.99]' : ''} ${
@@ -2243,7 +2469,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           >
             <div className="flex items-center justify-between">
               <div className="text-xs sm:text-sm font-medium text-slate-400">
-                {at.overview.totalDeposits}
+                {isAgent ? at.overview.agentTotalDeposits : at.overview.totalDeposits}
               </div>
               {pendingDepositsCount > 0 && (
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-400 text-xs font-bold">
@@ -2256,7 +2482,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             </div>
           </div>
 
-          {/* Card 4: Total Withdrawals (Approved) */}
+          {/* Card 4: Total Withdrawals (Approved, scoped to Agent when Agent) */}
           <div
             onClick={() => canSeeTab('withdrawals') && setActiveSubTab('withdrawals')}
             className={`rounded-2xl border p-5 transition-transform ${canSeeTab('withdrawals') ? 'cursor-pointer active:scale-[0.99]' : ''} ${
@@ -2267,7 +2493,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           >
             <div className="flex items-center justify-between">
               <div className="text-xs sm:text-sm font-medium text-slate-400">
-                {at.overview.totalWithdrawals}
+                {isAgent ? at.overview.agentTotalWithdrawals : at.overview.totalWithdrawals}
               </div>
               {pendingWithdrawalsCount > 0 && (
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-400 text-xs font-bold">
@@ -2298,7 +2524,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     <span>{at.overview.revenueTrendTitle}</span>
                   </h3>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    {at.overview.revenueTrendSub}
+                    {isAgent ? at.overview.agentChartSub : at.overview.revenueTrendSub}
                   </p>
                 </div>
               </div>
@@ -2322,7 +2548,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             </div>
           </div>
 
-          {/* Card 5: Recent Games Summary */}
+          {/* Card 5: Recent Games Summary (Super Admin or Agents with Game Control Permission) */}
+          {(isSuperAdmin || agentPermissions.canControlGames) && (
           <div
             className={`rounded-2xl border p-5 space-y-3 ${
               isDark
@@ -2386,6 +2613,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               </div>
             )}
           </div>
+          )}
         </div>
       )}
 
@@ -5203,6 +5431,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 type="button"
                 onClick={() => {
                   onRefreshLiveState?.();
+                  fetchAgentDashboardData();
                   if (isSuperAdmin) refreshServerHealthStatus();
                   showToast('🔄 የገቢ እና የወጪ ጥያቄዎች ታድሰዋል!');
                 }}
@@ -5409,6 +5638,47 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             />
           </div>
 
+          {isSuperAdmin && agentAdmins.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setTxOwnerFilter('all')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer border ${
+                  txOwnerFilter === 'all'
+                    ? 'bg-amber-500 text-slate-950 border-amber-400'
+                    : isDark ? 'bg-[#14141d] text-slate-300 border-slate-800' : 'bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                {at.transactions.ownerFilterAll}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTxOwnerFilter('main')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer border ${
+                  txOwnerFilter === 'main'
+                    ? 'bg-amber-500 text-slate-950 border-amber-400'
+                    : isDark ? 'bg-[#14141d] text-slate-300 border-slate-800' : 'bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                {at.transactions.ownerFilterMain}
+              </button>
+              {agentAdmins.map((ag) => (
+                <button
+                  key={ag.id}
+                  type="button"
+                  onClick={() => setTxOwnerFilter(ag.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer border ${
+                    txOwnerFilter === ag.id
+                      ? 'bg-amber-500 text-slate-950 border-amber-400'
+                      : isDark ? 'bg-[#14141d] text-slate-300 border-slate-800' : 'bg-slate-100 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  👤 {ag.name}
+                </button>
+              ))}
+            </div>
+          )}
+
           {(() => {
             const list = depositsList.filter((tx) => {
               if (depositStatusFilter !== 'all' && tx.status !== depositStatusFilter) return false;
@@ -5458,9 +5728,16 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="text-sm sm:text-base font-extrabold">
-                          {tx.userName}{' '}
-                          <span className="text-slate-400 font-normal">({tx.userPhone})</span>
+                        <div className="text-sm sm:text-base font-extrabold flex items-center gap-2 flex-wrap">
+                          <span>
+                            {tx.userName}{' '}
+                            <span className="text-slate-400 font-normal">({tx.userPhone})</span>
+                          </span>
+                          {(tx.agentName || tx.processedByAgentName) && (
+                            <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10px] font-black">
+                              {at.transactions.agentBadgePrefix} {tx.agentName || tx.processedByAgentName}
+                            </span>
+                          )}
                         </div>
                         <div className="text-lg sm:text-xl font-black font-mono-tabular text-emerald-400 mt-0.5">
                           {tx.amount} Br{' '}
@@ -5599,6 +5876,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               type="button"
               onClick={() => {
                 onRefreshLiveState?.();
+                fetchAgentDashboardData();
                 if (isSuperAdmin) refreshServerHealthStatus();
                 showToast('🔄 የወጪ ጥያቄዎች ታድሰዋል!');
               }}
@@ -5682,6 +5960,47 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             />
           </div>
 
+          {isSuperAdmin && agentAdmins.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setTxOwnerFilter('all')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer border ${
+                  txOwnerFilter === 'all'
+                    ? 'bg-amber-500 text-slate-950 border-amber-400'
+                    : isDark ? 'bg-[#14141d] text-slate-300 border-slate-800' : 'bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                {at.transactions.ownerFilterAll}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTxOwnerFilter('main')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer border ${
+                  txOwnerFilter === 'main'
+                    ? 'bg-amber-500 text-slate-950 border-amber-400'
+                    : isDark ? 'bg-[#14141d] text-slate-300 border-slate-800' : 'bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                {at.transactions.ownerFilterMain}
+              </button>
+              {agentAdmins.map((ag) => (
+                <button
+                  key={ag.id}
+                  type="button"
+                  onClick={() => setTxOwnerFilter(ag.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer border ${
+                    txOwnerFilter === ag.id
+                      ? 'bg-amber-500 text-slate-950 border-amber-400'
+                      : isDark ? 'bg-[#14141d] text-slate-300 border-slate-800' : 'bg-slate-100 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  👤 {ag.name}
+                </button>
+              ))}
+            </div>
+          )}
+
           {(() => {
             const list = withdrawalsList.filter((tx) => {
               if (withdrawStatusFilter !== 'all' && tx.status !== withdrawStatusFilter) return false;
@@ -5717,9 +6036,16 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="text-sm sm:text-base font-extrabold">
-                          {tx.userName}{' '}
-                          <span className="text-slate-400 font-normal">({tx.userPhone})</span>
+                        <div className="text-sm sm:text-base font-extrabold flex items-center gap-2 flex-wrap">
+                          <span>
+                            {tx.userName}{' '}
+                            <span className="text-slate-400 font-normal">({tx.userPhone})</span>
+                          </span>
+                          {(tx.agentName || tx.processedByAgentName) && (
+                            <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10px] font-black">
+                              {at.transactions.agentBadgePrefix} {tx.agentName || tx.processedByAgentName}
+                            </span>
+                          )}
                         </div>
                         <div className="text-lg sm:text-xl font-black font-mono-tabular text-orange-400 mt-0.5">
                           {tx.amount} Br{' '}
@@ -5791,7 +6117,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       )}
 
       {/* =====================================================================
-          TAB: FULL 5-CATEGORY TRANSACTION HISTORY (ገቢ / ወጪ / ዝውውር / ያሸነፈው / የመደበው)
+          TAB: FULL 5-CATEGORY TRANSACTION HISTORY (Scoped to Agent when logged in as Agent)
          ===================================================================== */}
       {activeSubTab === 'transactions' && canSeeTab('transactions') && (
         <div
@@ -5805,16 +6131,21 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <div>
               <h3 className="text-base sm:text-lg font-black flex items-center gap-2">
                 <History className="w-5 h-5 text-indigo-400" />
-                <span>{at.transactions.title(transactions.length)}</span>
+                <span>
+                  {isAgent
+                    ? at.transactions.agentTitle(superAdminOwnerFilteredTransactions.length)
+                    : at.transactions.title(superAdminOwnerFilteredTransactions.length)}
+                </span>
               </h3>
               <p className="text-xs text-slate-400">
-                {at.transactions.subtitle}
+                {isAgent ? at.transactions.agentSubtitle : at.transactions.subtitle}
               </p>
             </div>
             <button
               type="button"
               onClick={() => {
                 onRefreshLiveState?.();
+                fetchAgentDashboardData();
                 showToast('🔄 የግብይት ታሪክ ታድሷል!');
               }}
               className="px-3 py-1.5 rounded-xl text-xs font-black bg-sky-600/20 hover:bg-sky-600 border border-sky-500/40 text-sky-300 hover:text-white flex items-center gap-1.5 cursor-pointer"
@@ -5824,23 +6155,74 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             </button>
           </div>
 
-          {/* 5-Category Totals */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          {isSuperAdmin && agentAdmins.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setTxOwnerFilter('all')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer border ${
+                  txOwnerFilter === 'all'
+                    ? 'bg-amber-500 text-slate-950 border-amber-400'
+                    : isDark ? 'bg-[#14141d] text-slate-300 border-slate-800' : 'bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                {at.transactions.ownerFilterAll}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTxOwnerFilter('main')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer border ${
+                  txOwnerFilter === 'main'
+                    ? 'bg-amber-500 text-slate-950 border-amber-400'
+                    : isDark ? 'bg-[#14141d] text-slate-300 border-slate-800' : 'bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                {at.transactions.ownerFilterMain}
+              </button>
+              {agentAdmins.map((ag) => (
+                <button
+                  key={ag.id}
+                  type="button"
+                  onClick={() => setTxOwnerFilter(ag.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer border ${
+                    txOwnerFilter === ag.id
+                      ? 'bg-amber-500 text-slate-950 border-amber-400'
+                      : isDark ? 'bg-[#14141d] text-slate-300 border-slate-800' : 'bg-slate-100 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  👤 {ag.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Category Totals (Agent sees Deposit/Withdraw + own Net Balance; Super Admin sees all 5 categories) */}
+          <div className={`grid gap-2.5 ${isAgent ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-5'}`}>
             {(
-              [
-                { key: 'deposit', label: at.transactions.catDeposit, total: totalDepositsApproved, count: depositsList.length, cls: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' },
-                { key: 'withdraw', label: at.transactions.catWithdraw, total: totalWithdrawalsApproved, count: withdrawalsList.length, cls: 'bg-rose-500/10 border-rose-500/30 text-rose-400' },
-                { key: 'transfer', label: at.transactions.catTransfer, total: totalTransfersApproved, count: transfersList.length, cls: 'bg-sky-500/10 border-sky-500/30 text-sky-400' },
-                { key: 'win', label: at.transactions.catWin, total: totalWinsApproved, count: winsList.length, cls: 'bg-amber-500/10 border-amber-500/30 text-amber-400' },
-                { key: 'bet', label: at.transactions.catBet, total: totalBetsApproved, count: betsList.length, cls: 'bg-indigo-500/10 border-indigo-500/30 text-indigo-400' },
-              ] as const
+              isAgent
+                ? ([
+                    { key: 'deposit', label: at.transactions.catDeposit, total: totalDepositsApproved, count: depositsList.length, cls: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' },
+                    { key: 'withdraw', label: at.transactions.catWithdraw, total: totalWithdrawalsApproved, count: withdrawalsList.length, cls: 'bg-rose-500/10 border-rose-500/30 text-rose-400' },
+                    { key: 'all', label: at.overview.agentNetBalance, total: totalSystemProfit, count: superAdminOwnerFilteredTransactions.length, cls: 'bg-amber-500/10 border-amber-500/30 text-amber-300' },
+                  ] as const)
+                : ([
+                    { key: 'deposit', label: at.transactions.catDeposit, total: totalDepositsApproved, count: depositsList.length, cls: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' },
+                    { key: 'withdraw', label: at.transactions.catWithdraw, total: totalWithdrawalsApproved, count: withdrawalsList.length, cls: 'bg-rose-500/10 border-rose-500/30 text-rose-400' },
+                    { key: 'transfer', label: at.transactions.catTransfer, total: totalTransfersApproved, count: transfersList.length, cls: 'bg-sky-500/10 border-sky-500/30 text-sky-400' },
+                    { key: 'win', label: at.transactions.catWin, total: totalWinsApproved, count: winsList.length, cls: 'bg-amber-500/10 border-amber-500/30 text-amber-400' },
+                    { key: 'bet', label: at.transactions.catBet, total: totalBetsApproved, count: betsList.length, cls: 'bg-indigo-500/10 border-indigo-500/30 text-indigo-400' },
+                  ] as const)
             ).map((card) => (
               <button
                 key={card.key}
                 type="button"
-                onClick={() => setAdminTxTypeFilter((prev) => (prev === card.key ? 'all' : card.key))}
+                onClick={() =>
+                  setAdminTxTypeFilter((prev) =>
+                    card.key === 'all' ? 'all' : prev === card.key ? 'all' : card.key
+                  )
+                }
                 className={`p-3 rounded-xl border text-left cursor-pointer transition ${card.cls} ${
-                  adminTxTypeFilter === card.key ? 'ring-2 ring-white/40' : ''
+                  adminTxTypeFilter === card.key && card.key !== 'all' ? 'ring-2 ring-white/40' : ''
                 }`}
               >
                 <div className="text-[11px] font-bold opacity-85">
@@ -5856,14 +6238,20 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           {/* Filter Tabs & Search */}
           <div className="flex flex-wrap items-center gap-2">
             {(
-              [
-                { id: 'all', label: at.transactions.allFilter(transactions.length) },
-                { id: 'deposit', label: `${at.transactions.catDeposit} (${depositsList.length})` },
-                { id: 'withdraw', label: `${at.transactions.catWithdraw} (${withdrawalsList.length})` },
-                { id: 'transfer', label: `${at.transactions.catTransfer} (${transfersList.length})` },
-                { id: 'win', label: `${at.transactions.catWin} (${winsList.length})` },
-                { id: 'bet', label: `${at.transactions.catBet} (${betsList.length})` },
-              ] as const
+              isAgent
+                ? ([
+                    { id: 'all', label: at.transactions.allFilter(superAdminOwnerFilteredTransactions.length) },
+                    { id: 'deposit', label: `${at.transactions.catDeposit} (${depositsList.length})` },
+                    { id: 'withdraw', label: `${at.transactions.catWithdraw} (${withdrawalsList.length})` },
+                  ] as const)
+                : ([
+                    { id: 'all', label: at.transactions.allFilter(superAdminOwnerFilteredTransactions.length) },
+                    { id: 'deposit', label: `${at.transactions.catDeposit} (${depositsList.length})` },
+                    { id: 'withdraw', label: `${at.transactions.catWithdraw} (${withdrawalsList.length})` },
+                    { id: 'transfer', label: `${at.transactions.catTransfer} (${transfersList.length})` },
+                    { id: 'win', label: `${at.transactions.catWin} (${winsList.length})` },
+                    { id: 'bet', label: `${at.transactions.catBet} (${betsList.length})` },
+                  ] as const)
             ).map((tab) => (
               <button
                 key={tab.id}
@@ -5896,7 +6284,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
           {(() => {
             const q = adminTxHistorySearch.trim().toLowerCase();
-            const list = transactions
+            const list = superAdminOwnerFilteredTransactions
               .filter((t) => (adminTxTypeFilter === 'all' ? true : t.type === adminTxTypeFilter))
               .filter((t) => {
                 if (!q) return true;
@@ -5906,6 +6294,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   (t.recipientPhone || '').toLowerCase().includes(q) ||
                   (t.referenceNumber || '').toLowerCase().includes(q) ||
                   (t.method || '').toLowerCase().includes(q) ||
+                  (t.agentName || '').toLowerCase().includes(q) ||
                   (t.fullSmsText || '').toLowerCase().includes(q)
                 );
               })
@@ -5948,6 +6337,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           <span className="text-slate-400 font-mono-tabular font-normal">
                             ({tx.userPhone})
                           </span>
+                          {(tx.agentName || tx.processedByAgentName) && (
+                            <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10px] font-black">
+                              {at.transactions.agentBadgePrefix} {tx.agentName || tx.processedByAgentName}
+                            </span>
+                          )}
                         </div>
                         <div className="text-xs text-slate-400 flex items-center gap-2 flex-wrap">
                           <span className="text-sky-400 font-bold">{tx.method}</span>
@@ -7738,6 +8132,42 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           {ag.lastLoginAt && (
                             <div className="text-[11px] text-slate-400">
                               {at.agents.lastLoginPrefix} {new Date(ag.lastLoginAt).toLocaleString()}
+                            </div>
+                          )}
+
+                          {/* Agent Isolated Financial Stats Summary for Super Admin */}
+                          {ag.stats && (
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2">
+                              <div className={`px-2.5 py-1.5 rounded-lg border ${isDark ? 'bg-[#101018] border-slate-800' : 'bg-white border-slate-200'}`}>
+                                <div className="text-[10px] text-slate-400">{at.transactions.catDeposit}</div>
+                                <div className="text-xs font-black font-mono-tabular text-emerald-400">
+                                  +{ag.stats.totalDepositsApproved.toLocaleString()} Br
+                                </div>
+                              </div>
+                              <div className={`px-2.5 py-1.5 rounded-lg border ${isDark ? 'bg-[#101018] border-slate-800' : 'bg-white border-slate-200'}`}>
+                                <div className="text-[10px] text-slate-400">{at.transactions.catWithdraw}</div>
+                                <div className="text-xs font-black font-mono-tabular text-orange-400">
+                                  -{ag.stats.totalWithdrawalsApproved.toLocaleString()} Br
+                                </div>
+                              </div>
+                              <div className={`px-2.5 py-1.5 rounded-lg border ${isDark ? 'bg-[#101018] border-slate-800' : 'bg-white border-slate-200'}`}>
+                                <div className="text-[10px] text-slate-400">Net</div>
+                                <div className={`text-xs font-black font-mono-tabular ${ag.stats.netCashflow >= 0 ? 'text-sky-400' : 'text-rose-400'}`}>
+                                  {ag.stats.netCashflow.toLocaleString()} Br
+                                </div>
+                              </div>
+                              <div className={`px-2.5 py-1.5 rounded-lg border ${isDark ? 'bg-[#101018] border-slate-800' : 'bg-white border-slate-200'}`}>
+                                <div className="text-[10px] text-slate-400">{at.common.pending}</div>
+                                <div className="text-xs font-black font-mono-tabular text-amber-400">
+                                  {ag.stats.pendingDepositsCount} ↓ / {ag.stats.pendingWithdrawalsCount} ↑
+                                </div>
+                              </div>
+                              <div className={`px-2.5 py-1.5 rounded-lg border ${isDark ? 'bg-[#101018] border-slate-800' : 'bg-white border-slate-200'}`}>
+                                <div className="text-[10px] text-slate-400">{at.tabs.banks}</div>
+                                <div className="text-xs font-black font-mono-tabular text-indigo-300">
+                                  {ag.stats.activeBanksCount} / {ag.stats.banksCount}
+                                </div>
+                              </div>
                             </div>
                           )}
                         </div>

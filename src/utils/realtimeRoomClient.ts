@@ -130,6 +130,23 @@ export interface AgentAdminPermissions {
   canViewWebhook: boolean;
 }
 
+export interface AgentFinancialStats {
+  agentId: string;
+  totalDepositsApproved: number;
+  totalWithdrawalsApproved: number;
+  netCashflow: number;
+  pendingDepositsCount: number;
+  pendingWithdrawalsCount: number;
+  approvedDepositsCount: number;
+  approvedWithdrawalsCount: number;
+  rejectedCount: number;
+  todayDeposits: number;
+  todayWithdrawals: number;
+  totalTransactionsCount: number;
+  banksCount: number;
+  activeBanksCount: number;
+}
+
 export interface AgentAdminSummary {
   id: string;
   name: string;
@@ -140,6 +157,7 @@ export interface AgentAdminSummary {
   createdAt: number;
   updatedAt?: number;
   lastLoginAt?: number;
+  stats?: AgentFinancialStats;
 }
 
 export interface AdminSessionInfo {

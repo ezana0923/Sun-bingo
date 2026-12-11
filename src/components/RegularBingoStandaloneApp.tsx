@@ -2246,7 +2246,7 @@ export const RegularBingoStandaloneApp: React.FC<RegularBingoStandaloneAppProps>
             isDark={isDark}
             requireAdminApproval={requireDepositApproval}
             bankAccounts={bankAccounts}
-            onSubmitDeposit={async (method, amount, refNumber, fullSms) => {
+            onSubmitDeposit={async (method, amount, refNumber, fullSms, bankMeta) => {
               const tempId = `tx-${Date.now()}`;
               const newTx: TransactionRecord = {
                 id: tempId,
@@ -2258,6 +2258,8 @@ export const RegularBingoStandaloneApp: React.FC<RegularBingoStandaloneAppProps>
                 amount,
                 referenceNumber: refNumber,
                 fullSmsText: fullSms,
+                ...(bankMeta?.bankAccountId ? { bankAccountId: bankMeta.bankAccountId } : {}),
+                ...(bankMeta?.agentId ? { agentId: bankMeta.agentId, agentName: bankMeta.agentName } : {}),
                 status: 'pending',
                 timestamp: new Date().toLocaleString(),
               };
@@ -2275,6 +2277,8 @@ export const RegularBingoStandaloneApp: React.FC<RegularBingoStandaloneAppProps>
                     amount,
                     referenceNumber: refNumber,
                     fullSmsText: fullSms,
+                    ...(bankMeta?.bankAccountId ? { bankAccountId: bankMeta.bankAccountId } : {}),
+                    ...(bankMeta?.agentId ? { agentId: bankMeta.agentId, agentName: bankMeta.agentName } : {}),
                   }),
                 });
                 const data = await r.json();
@@ -2338,7 +2342,7 @@ export const RegularBingoStandaloneApp: React.FC<RegularBingoStandaloneAppProps>
                 return { ok: false, error: netErr };
               }
             }}
-            onSubmitWithdraw={async (method, amount, accountNumber) => {
+            onSubmitWithdraw={async (method, amount, accountNumber, bankMeta) => {
               const txStatus: 'pending' | 'approved' = requireDepositApproval ? 'pending' : 'approved';
               const tempId = `tx-${Date.now()}`;
               const newTx: TransactionRecord = {
@@ -2350,6 +2354,8 @@ export const RegularBingoStandaloneApp: React.FC<RegularBingoStandaloneAppProps>
                 method,
                 amount,
                 referenceNumber: accountNumber,
+                ...(bankMeta?.bankAccountId ? { bankAccountId: bankMeta.bankAccountId } : {}),
+                ...(bankMeta?.agentId ? { agentId: bankMeta.agentId, agentName: bankMeta.agentName } : {}),
                 status: txStatus,
                 timestamp: new Date().toLocaleString(),
               };
@@ -2373,6 +2379,8 @@ export const RegularBingoStandaloneApp: React.FC<RegularBingoStandaloneAppProps>
                     method,
                     amount,
                     referenceNumber: accountNumber,
+                    ...(bankMeta?.bankAccountId ? { bankAccountId: bankMeta.bankAccountId } : {}),
+                    ...(bankMeta?.agentId ? { agentId: bankMeta.agentId, agentName: bankMeta.agentName } : {}),
                   }),
                 });
                 const data = await r.json();

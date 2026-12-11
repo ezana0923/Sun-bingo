@@ -27,6 +27,12 @@ export interface WalletSubmitResult {
   alreadyCredited?: boolean;
 }
 
+export interface WalletBankMeta {
+  bankAccountId?: string;
+  agentId?: string;
+  agentName?: string;
+}
+
 interface WalletViewProps {
   currentUser: UserAccount;
   transactions: TransactionRecord[];
@@ -39,12 +45,14 @@ interface WalletViewProps {
     method: string,
     amount: number,
     refNumber: string,
-    fullSms: string
+    fullSms: string,
+    bankMeta?: WalletBankMeta
   ) => void | Promise<WalletSubmitResult | void>;
   onSubmitWithdraw: (
     method: string,
     amount: number,
-    accountNumber: string
+    accountNumber: string,
+    bankMeta?: WalletBankMeta
   ) => void | Promise<WalletSubmitResult | void>;
   onSubmitTransfer: (
     recipientPhone: string,
@@ -521,7 +529,36 @@ export const WalletView: React.FC<WalletViewProps> = ({
   }[language];
   const rawBanksList: BankPaymentAccount[] =
     Array.isArray(bankAccounts) && bankAccounts.length > 0 ? bankAccounts : PAYMENT_ACCOUNTS;
-  const activeBanksList: BankPaymentAccount[] = rawBanksList.filter((b) => b.isActive !== false);
+  const preferredAgentQuery = React.useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      const p = new URLSearchParams(window.location.search);
+      const fromUrl = (p.get('agent') || p.get('ag') || '').trim();
+      if (fromUrl) {
+        localStorage.setItem('ezi_preferred_agent_slug', fromUrl);
+        return fromUrl.toLowerCase();
+      }
+      return (localStorage.getItem('ezi_preferred_agent_slug') || '').trim().toLowerCase();
+    } catch {
+      return '';
+    }
+  }, []);
+
+  const activeBanksList: BankPaymentAccount[] = React.useMemo(() => {
+    const active = rawBanksList.filter((b) => b.isActive !== false);
+    if (!preferredAgentQuery) return active;
+    return [...active].sort((a, b) => {
+      const aMatch =
+        (a.ownerAgentId && a.ownerAgentId.toLowerCase() === preferredAgentQuery) ||
+        (a.ownerAgentName && a.ownerAgentName.toLowerCase().includes(preferredAgentQuery)) ||
+        (a.id && a.id.toLowerCase().includes(preferredAgentQuery));
+      const bMatch =
+        (b.ownerAgentId && b.ownerAgentId.toLowerCase() === preferredAgentQuery) ||
+        (b.ownerAgentName && b.ownerAgentName.toLowerCase().includes(preferredAgentQuery)) ||
+        (b.id && b.id.toLowerCase().includes(preferredAgentQuery));
+      return Number(Boolean(bMatch)) - Number(Boolean(aMatch));
+    });
+  }, [rawBanksList, preferredAgentQuery]);
 
   const [activeSubTab, setActiveSubTab] = useState<'deposit' | 'withdraw' | 'transfer' | 'history'>(
     initialSubTab
@@ -755,7 +792,12 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
     setIsSubmittingTx(true);
     try {
-      const result = await onSubmitDeposit(bankToUse, amt, cleanRef, cleanSms);
+      const bankMeta: WalletBankMeta = {
+        bankAccountId: selectedAccountObj?.id,
+        agentId: selectedAccountObj?.ownerAgentId,
+        agentName: selectedAccountObj?.ownerAgentName,
+      };
+      const result = await onSubmitDeposit(bankToUse, amt, cleanRef, cleanSms, bankMeta);
       if (result && result.ok === false) {
         setFeedbackMsg({
           type: 'err',
@@ -809,9 +851,15 @@ export const WalletView: React.FC<WalletViewProps> = ({
     const targetAcctDisplay = withHolderName.trim()
       ? `${withAccount.trim()} (${withHolderName.trim()})`
       : withAccount.trim();
+    const withdrawMethod = selectedAccountObj?.shortName || selectedBank;
+    const bankMeta: WalletBankMeta = {
+      bankAccountId: selectedAccountObj?.id || selectedBank,
+      agentId: selectedAccountObj?.ownerAgentId,
+      agentName: selectedAccountObj?.ownerAgentName,
+    };
     setIsSubmittingTx(true);
     try {
-      const result = await onSubmitWithdraw(selectedBank, amt, targetAcctDisplay);
+      const result = await onSubmitWithdraw(withdrawMethod, amt, targetAcctDisplay, bankMeta);
       if (result && result.ok === false) {
         setFeedbackMsg({
           type: 'err',
@@ -827,8 +875,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
         text:
           result?.message ||
           (pendingState
-            ? wt.withdrawPendingOk(amt, selectedBank, withAccount.trim())
-            : wt.withdrawDoneOk(amt, selectedBank, withAccount.trim())),
+            ? wt.withdrawPendingOk(amt, withdrawMethod, withAccount.trim())
+            : wt.withdrawDoneOk(amt, withdrawMethod, withAccount.trim())),
       });
     } finally {
       setIsSubmittingTx(false);
@@ -1251,6 +1299,11 @@ export const WalletView: React.FC<WalletViewProps> = ({
                               {acct.bankName}
                             </span>
                           </div>
+                          {acct.ownerAgentName && (
+                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-black">
+                              👤 Agent: {acct.ownerAgentName}
+                            </div>
+                          )}
                           <div className="text-xl font-black font-mono-tabular text-emerald-400 select-all pt-1">
                             {acct.accountNumber}
                           </div>
@@ -1674,6 +1727,15 @@ export const WalletView: React.FC<WalletViewProps> = ({
                         >
                           {m.bankName}
                         </div>
+                        {m.ownerAgentName && (
+                          <div
+                            className={`text-[9px] font-black mt-0.5 truncate ${
+                              isSelected ? 'text-slate-950' : 'text-amber-300'
+                            }`}
+                          >
+                            👤 {m.ownerAgentName}
+                          </div>
+                        )}
                       </button>
                     );
                   })}

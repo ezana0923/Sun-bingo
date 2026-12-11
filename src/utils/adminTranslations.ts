@@ -140,6 +140,19 @@ export interface AdminTranslationStrings {
     winnerLabel: string;
     cartelaWord: string;
     ballsWord: string;
+    agentStatusTitle: string;
+    activeStatusBadge: string;
+    agentNetBalance: string;
+    agentTotalDeposits: string;
+    agentTotalWithdrawals: string;
+    todayLabel: string;
+    approvedShort: string;
+    rejectedShort: string;
+    myBanksCount: string;
+    addBankBtn: string;
+    agentPlayerLinkLabel: string;
+    agentPlayerLinkHint: string;
+    agentChartSub: string;
   };
   gameControl: {
     visibilityTitle: string;
@@ -371,6 +384,11 @@ export interface AdminTranslationStrings {
   transactions: {
     title: (n: number) => string;
     subtitle: string;
+    agentTitle: (n: number) => string;
+    agentSubtitle: string;
+    ownerFilterAll: string;
+    ownerFilterMain: string;
+    agentBadgePrefix: string;
     catDeposit: string;
     catWithdraw: string;
     catTransfer: string;
@@ -717,6 +735,19 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminTranslationStrings> = {
       winnerLabel: 'አሸናፊ፦',
       cartelaWord: 'ካርቴላ #',
       ballsWord: 'ኳሶች',
+      agentStatusTitle: 'የኤጀንት የራሱ ስታተስ እና የገቢ/ወጪ ማጠቃለያ',
+      activeStatusBadge: 'ንቁ ኤጀንት',
+      agentNetBalance: 'የእርስዎ የተጣራ ቀሪ ሂሳብ (Net)',
+      agentTotalDeposits: 'የእርስዎ የጸደቁ ገቢዎች',
+      agentTotalWithdrawals: 'የእርስዎ የጸደቁ ወጪዎች',
+      todayLabel: 'ዛሬ',
+      approvedShort: 'የጸደቁ',
+      rejectedShort: 'ውድቅ',
+      myBanksCount: 'የእርስዎ ባንኮች',
+      addBankBtn: 'ባንክ ያስተዳድሩ',
+      agentPlayerLinkLabel: 'ለተጫዋቾች የሚሰጡት የእርስዎ ሊንክ (የእርስዎ ባንክ ቀድሞ ይታያል)፦',
+      agentPlayerLinkHint: 'ተጫዋቾች በዚህ ሊንክ ሲገቡ የእርስዎ ባንክ መጀመሪያ ይታያል፤ ገቢና ወጪያቸውም ወደ እርስዎ ዳሽቦርድ ይመጣል።',
+      agentChartSub: 'ባለፉት 30 ቀናት በእርስዎ ኤጀንት ግብይቶች ላይ የተመሰረተ የገቢና ወጪ እንቅስቃሴ',
     },
     gameControl: {
       visibilityTitle: '👁️ የጨዋታዎች ማሳያ / መደበቂያ (Game Visibility)',
@@ -951,6 +982,11 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminTranslationStrings> = {
     transactions: {
       title: (n) => `ሙሉ የግብይት ታሪክ (${n})`,
       subtitle: 'ገቢ የተደረገው፣ ወጪ የተደረገው፣ ያስተላለፈው፣ ያሸነፈው እና ለጨዋታ የመደበው',
+      agentTitle: (n) => `የእርስዎ የኤጀንት የግብይት ታሪክ (${n})`,
+      agentSubtitle: 'በእርስዎ ባንኮች እና በእርስዎ መለያ ብቻ የተፈጸሙ የገቢ እና የወጪ ግብይቶች',
+      ownerFilterAll: 'ሁሉም ባለቤት',
+      ownerFilterMain: '🏦 ዋና አድሚን',
+      agentBadgePrefix: '👤 ኤጀንት፦',
       catDeposit: 'ገቢ የተደረገው',
       catWithdraw: 'ወጪ የተደረገው',
       catTransfer: 'ያስተላለፈው',
@@ -1296,6 +1332,19 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminTranslationStrings> = {
       winnerLabel: 'ተዓዋቲ፦',
       cartelaWord: 'ካርቴላ #',
       ballsWord: 'ኩዕሶታት',
+      agentStatusTitle: 'ናይ ባዕልኹም ናይ ኤጀንት ኩነታትን ጸብጻብ ኣታዊ/ወጻእን',
+      activeStatusBadge: 'ንጡፍ ኤጀንት',
+      agentNetBalance: 'ናይ ባዕልኹም ንጹህ ሚዛን (Net)',
+      agentTotalDeposits: 'ናይ ባዕልኹም ዝጸደቑ ኣታዊታት',
+      agentTotalWithdrawals: 'ናይ ባዕልኹም ዝጸደቑ ወጻኢታት',
+      todayLabel: 'ሎሚ',
+      approvedShort: 'ዝጸደቑ',
+      rejectedShort: 'ዝተነጸጉ',
+      myBanksCount: 'ናይ ባዕልኹም ባንክታት',
+      addBankBtn: 'ባንክ ኣመሓድር',
+      agentPlayerLinkLabel: 'ንተጻወትቲ እትህብዎ ናይ ባዕልኹም ሊንክ፦',
+      agentPlayerLinkHint: 'ተጻወትቲ ብዚ ሊንክ እንተኣትዮም ናይ ባዕልኹም ባንክ ቅድሚት ይርአ፣ ኣታውን ወጻእን ድማ ናብዚ ዳሽቦርድኹም ይመጽእ።',
+      agentChartSub: 'ኣብ ዝሓለፉ 30 መዓልታት ብግብይታት ኤጀንትኹም ዝተመዝገበ ኣታውን ወጻእን',
     },
     gameControl: {
       visibilityTitle: '👁️ ምርኣይ / ምሕባእ ጸወታታት (Game Visibility)',
@@ -1528,6 +1577,11 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminTranslationStrings> = {
     transactions: {
       title: (n) => `ሙሉእ ታሪኽ ግብይት (${n})`,
       subtitle: 'ዝኣተወ፣ ዝወጸ፣ ዝተመሓላለፈ፣ ዝተዓወተን ንጸወታ ዝተመደበን',
+      agentTitle: (n) => `ናይ ባዕልኹም ታሪኽ ግብይት ኤጀንት (${n})`,
+      agentSubtitle: 'ብባንክታትኩምን ብመለለዪኹምን ጥራይ ዝተፈጸሙ ኣታውን ወጻእን',
+      ownerFilterAll: 'ኩሎም ዋናታት',
+      ownerFilterMain: '🏦 ዋና ኣድሚን',
+      agentBadgePrefix: '👤 ኤጀንት፦',
       catDeposit: 'ዝኣተወ ገንዘብ',
       catWithdraw: 'ዝወጸ ገንዘብ',
       catTransfer: 'ዝተመሓላለፈ',
@@ -1873,6 +1927,19 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminTranslationStrings> = {
       winnerLabel: 'Injifataa:',
       cartelaWord: 'Kaartelaa #',
       ballsWord: 'kubbaalee',
+      agentStatusTitle: 'Haala Ejentii Keessanii fi Cuunfaa Galii/Baasii',
+      activeStatusBadge: 'Ejentii Hojjetaa',
+      agentNetBalance: 'Haftee Qulqulluu Keessan (Net)',
+      agentTotalDeposits: 'Galii Keessan Kan Mirkanaaʼe',
+      agentTotalWithdrawals: 'Baasii Keessan Kan Mirkanaaʼe',
+      todayLabel: 'Harʼa',
+      approvedShort: 'Mirkanaaʼe',
+      rejectedShort: 'Kuffifame',
+      myBanksCount: 'Baankota Keessan',
+      addBankBtn: 'Baankii Bulchi',
+      agentPlayerLinkLabel: 'Liinkii Taphattootaa Keessan:',
+      agentPlayerLinkHint: 'Taphattoonni liinkii kanaan yoo seenan baankiin keessan dursa mulʼata; galii fi baasiinis gara daashboordii keessanii dhufa.',
+      agentChartSub: 'Sochii galii fi baasii ejentii keessanii guyyoota 30 darbanii',
     },
     gameControl: {
       visibilityTitle: '👁️ Mulʼisuu / Dhoksuu Taphootaa',
@@ -2105,6 +2172,11 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminTranslationStrings> = {
     transactions: {
       title: (n) => `Seenaa Daldalaa Guutuu (${n})`,
       subtitle: 'Galii, baasii, dabarsoo, injifannoo fi maddaalee taphaa',
+      agentTitle: (n) => `Seenaa Daldalaa Ejentii Keessanii (${n})`,
+      agentSubtitle: 'Galii fi baasii baankota keessanii fi herrega keessaniin raawwataman qofa',
+      ownerFilterAll: 'Abbaa Hunda',
+      ownerFilterMain: '🏦 Bulchaa Olaanaa',
+      agentBadgePrefix: '👤 Ejentii:',
       catDeposit: 'Galii',
       catWithdraw: 'Baasii',
       catTransfer: 'Dabarsoo',
@@ -2451,6 +2523,19 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminTranslationStrings> = {
       winnerLabel: 'Winner:',
       cartelaWord: 'Cartela #',
       ballsWord: 'balls',
+      agentStatusTitle: 'Your Agent Status & Financial Summary',
+      activeStatusBadge: 'Active Agent',
+      agentNetBalance: 'Your Net Cashflow (Balance)',
+      agentTotalDeposits: 'Your Approved Deposits',
+      agentTotalWithdrawals: 'Your Approved Withdrawals',
+      todayLabel: 'Today',
+      approvedShort: 'Approved',
+      rejectedShort: 'Rejected',
+      myBanksCount: 'Your Banks',
+      addBankBtn: 'Manage Banks',
+      agentPlayerLinkLabel: 'Your Agent Player Link (Prioritizes Your Bank):',
+      agentPlayerLinkHint: 'Players opening this link see your bank first and their deposits/withdrawals route to your dashboard.',
+      agentChartSub: 'Daily deposits and withdrawals from your own Agent transactions over 30 days',
     },
     gameControl: {
       visibilityTitle: '👁️ Game Visibility Control',
@@ -2684,6 +2769,11 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminTranslationStrings> = {
     transactions: {
       title: (n) => `Full Transaction History (${n})`,
       subtitle: 'Deposits, withdrawals, transfers, game winnings, and wagers',
+      agentTitle: (n) => `Your Agent Transactions (${n})`,
+      agentSubtitle: 'Deposits and withdrawals routed exclusively through your agent banks and account',
+      ownerFilterAll: 'All Owners',
+      ownerFilterMain: '🏦 Main House',
+      agentBadgePrefix: '👤 Agent:',
       catDeposit: 'Deposits',
       catWithdraw: 'Withdrawals',
       catTransfer: 'Transfers',

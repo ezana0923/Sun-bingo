@@ -210,6 +210,11 @@ export interface ServerTransactionRecord {
   fullSmsText?: string;
   receiptImageUrl?: string;
   recipientPhone?: string;
+  bankAccountId?: string;
+  agentId?: string;
+  agentName?: string;
+  processedByAgentId?: string;
+  processedByAgentName?: string;
   note?: string;
   status: 'pending' | 'approved' | 'rejected';
   timestamp: string;
@@ -269,6 +274,8 @@ export interface VerifiedBankReceipt {
   receivedAt: number;
   matchedTxId?: string;
   matchedUserPhone?: string;
+  agentId?: string;
+  agentName?: string;
   status: 'auto_approved' | 'matched_pending' | 'ready_for_claim' | 'duplicate';
 }
 
@@ -283,6 +290,8 @@ export interface ReceivedWebhookSmsLog {
   detectedType: string | null;
   statusText: string;
   matchedPlayerPhone?: string;
+  agentId?: string;
+  agentName?: string;
 }
 
 const verifiedBankSmsReceipts: VerifiedBankReceipt[] = [];
@@ -575,6 +584,86 @@ function sanitizeAgentAdminForClient(agent: ServerAgentAdminRecord) {
     permissions: sanitizeAgentPermissions(agent.permissions),
     createdAt: agent.createdAt,
     lastLoginAt: agent.lastLoginAt || null,
+  };
+}
+
+function getAgentOwnedBankIds(agentId: string): Set<string> {
+  const cleanId = String(agentId || '').trim();
+  if (!cleanId) return new Set();
+  return new Set(
+    persistedBankAccounts
+      .filter((b) => b.ownerAgentId === cleanId)
+      .map((b) => b.id)
+  );
+}
+
+function doesTransactionBelongToAgent(
+  tx: ServerTransactionRecord,
+  agentId: string,
+  agentBankIds?: Set<string>
+): boolean {
+  const cleanId = String(agentId || '').trim();
+  if (!cleanId) return false;
+  if (tx.agentId === cleanId || tx.processedByAgentId === cleanId) return true;
+  if (tx.bankAccountId) {
+    const bankSet = agentBankIds || getAgentOwnedBankIds(cleanId);
+    if (bankSet.has(tx.bankAccountId)) return true;
+  }
+  return false;
+}
+
+function getTransactionsForAgent(agentId: string): ServerTransactionRecord[] {
+  const bankSet = getAgentOwnedBankIds(agentId);
+  return serverTransactions.filter((tx) => doesTransactionBelongToAgent(tx, agentId, bankSet));
+}
+
+function buildAgentFinancialStats(agentId: string) {
+  const ownBanks = persistedBankAccounts.filter((b) => b.ownerAgentId === agentId);
+  const bankIds = new Set(ownBanks.map((b) => b.id));
+  const ownTxs = serverTransactions.filter((tx) =>
+    doesTransactionBelongToAgent(tx, agentId, bankIds)
+  );
+  const deposits = ownTxs.filter((t) => t.type === 'deposit');
+  const withdrawals = ownTxs.filter((t) => t.type === 'withdraw');
+  const approvedDeposits = deposits.filter((t) => t.status === 'approved');
+  const approvedWithdrawals = withdrawals.filter((t) => t.status === 'approved');
+  const totalDepositsApproved = Number(
+    approvedDeposits.reduce((sum, t) => sum + (Number(t.amount) || 0), 0).toFixed(2)
+  );
+  const totalWithdrawalsApproved = Number(
+    approvedWithdrawals.reduce((sum, t) => sum + (Number(t.amount) || 0), 0).toFixed(2)
+  );
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayLocal = new Date().toLocaleDateString();
+  const isTodayTx = (ts: string) =>
+    Boolean(ts) && (ts.includes(todayIso) || ts.includes(todayLocal));
+  const todayDeposits = Number(
+    approvedDeposits
+      .filter((t) => isTodayTx(t.timestamp))
+      .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
+      .toFixed(2)
+  );
+  const todayWithdrawals = Number(
+    approvedWithdrawals
+      .filter((t) => isTodayTx(t.timestamp))
+      .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
+      .toFixed(2)
+  );
+  return {
+    agentId,
+    totalDepositsApproved,
+    totalWithdrawalsApproved,
+    netCashflow: Number((totalDepositsApproved - totalWithdrawalsApproved).toFixed(2)),
+    pendingDepositsCount: deposits.filter((t) => t.status === 'pending').length,
+    pendingWithdrawalsCount: withdrawals.filter((t) => t.status === 'pending').length,
+    approvedDepositsCount: approvedDeposits.length,
+    approvedWithdrawalsCount: approvedWithdrawals.length,
+    rejectedCount: ownTxs.filter((t) => t.status === 'rejected').length,
+    todayDeposits,
+    todayWithdrawals,
+    totalTransactionsCount: ownTxs.length,
+    banksCount: ownBanks.length,
+    activeBanksCount: ownBanks.filter((b) => b.isActive !== false).length,
   };
 }
 
@@ -8139,7 +8228,11 @@ app.post('/api/transactions/submit', (req, res) => {
     referenceNumber,
     fullSmsText,
     recipientPhone,
-  } = req.body as Partial<ServerTransactionRecord>;
+    bankAccountId,
+    agentId,
+    agentName,
+    agentUsername,
+  } = req.body as Partial<ServerTransactionRecord> & { agentUsername?: string };
 
   const cleanPhone = normalizeEthiopianPhone(userPhone || globalRegisteredPhone || '0942742684') || '0942742684';
   const cleanRecipientPhone = recipientPhone ? normalizeEthiopianPhone(recipientPhone) || recipientPhone.trim() : undefined;
@@ -8381,6 +8474,45 @@ app.post('/api/transactions/submit', (req, res) => {
     recipientRecord = ensurePlayerRecord(cleanRecipientPhone, `Player_${cleanRecipientPhone.slice(-4)}`);
   }
 
+  const cleanBankId = typeof bankAccountId === 'string' ? bankAccountId.trim() : '';
+  const matchedBankAccount = cleanBankId
+    ? persistedBankAccounts.find((b) => b.id === cleanBankId)
+    : undefined;
+  const requestedAgentId = typeof agentId === 'string' ? agentId.trim() : '';
+  const requestedAgentUser = typeof agentUsername === 'string' ? agentUsername.trim().toLowerCase() : '';
+  const matchedAgentRecord =
+    (matchedBankAccount?.ownerAgentId
+      ? serverAgentAdmins.find((a) => a.id === matchedBankAccount.ownerAgentId)
+      : undefined) ||
+    (requestedAgentId
+      ? serverAgentAdmins.find((a) => a.id === requestedAgentId && a.isActive)
+      : undefined) ||
+    (requestedAgentUser
+      ? serverAgentAdmins.find((a) => a.username.toLowerCase() === requestedAgentUser && a.isActive)
+      : undefined);
+
+  const resolvedAgentId =
+    matchedBankAccount?.ownerAgentId ||
+    matchedAgentRecord?.id ||
+    matchingVerifiedReceipt?.agentId ||
+    undefined;
+  const resolvedAgentName =
+    matchedBankAccount?.ownerAgentName ||
+    matchedAgentRecord?.name ||
+    (typeof agentName === 'string' && resolvedAgentId ? agentName.trim() : undefined) ||
+    matchingVerifiedReceipt?.agentName ||
+    undefined;
+
+  const rawMethodStr =
+    resolvedType === 'transfer'
+      ? 'Wallet'
+      : isWebhookVerifiedDeposit && matchingVerifiedReceipt
+      ? matchingVerifiedReceipt.bank
+      : (matchedBankAccount && method === matchedBankAccount.id ? matchedBankAccount.shortName : method) ||
+        parsedFromSms?.detectedBank ||
+        matchedBankAccount?.shortName ||
+        'CBE';
+
   const newTx: ServerTransactionRecord = {
     id: makeServerTxId('srv-tx'),
     userId: userId || player.id,
@@ -8388,12 +8520,7 @@ app.post('/api/transactions/submit', (req, res) => {
     userPhone: cleanPhone,
     chatId: player.chatId,
     type: resolvedType,
-    method:
-      resolvedType === 'transfer'
-        ? 'Wallet'
-        : isWebhookVerifiedDeposit && matchingVerifiedReceipt
-        ? matchingVerifiedReceipt.bank
-        : method || parsedFromSms?.detectedBank || 'CBE',
+    method: rawMethodStr,
     amount: resolvedType === 'deposit' ? effectiveDepositAmount : amt,
     referenceNumber:
       isWebhookVerifiedDeposit && matchingVerifiedReceipt
@@ -8407,6 +8534,8 @@ app.post('/api/transactions/submit', (req, res) => {
             ? `Transfer ${amt.toFixed(2)} ETB from ${cleanPhone} (${player.name}) to ${cleanRecipientPhone} (${recipientRecord?.name || cleanRecipientPhone})`
             : undefined),
     recipientPhone: cleanRecipientPhone,
+    ...(cleanBankId ? { bankAccountId: cleanBankId } : {}),
+    ...(resolvedAgentId ? { agentId: resolvedAgentId, agentName: resolvedAgentName || 'Agent' } : {}),
     status: isPending ? 'pending' : 'approved',
     timestamp: new Date().toLocaleString(),
   };
@@ -8415,6 +8544,10 @@ app.post('/api/transactions/submit', (req, res) => {
     matchingVerifiedReceipt.status = 'auto_approved';
     matchingVerifiedReceipt.matchedUserPhone = cleanPhone;
     matchingVerifiedReceipt.matchedTxId = newTx.id;
+    if (resolvedAgentId && !matchingVerifiedReceipt.agentId) {
+      matchingVerifiedReceipt.agentId = resolvedAgentId;
+      matchingVerifiedReceipt.agentName = resolvedAgentName || 'Agent';
+    }
   }
 
   pushServerTransaction(newTx);
@@ -8563,6 +8696,14 @@ app.post('/api/admin/cash-deposit', (req, res) => {
     amount: amt,
     referenceNumber: `CASH-${Date.now().toString().slice(-6)}`,
     fullSmsText: `${note ? `${note} • ` : `በካሽ የተከፈለ (Cash Deposit: ${amt} ETB) • `}[${actorTag}]`,
+    ...(caller.role === 'agent' && caller.agentId
+      ? {
+          agentId: caller.agentId,
+          agentName: caller.name,
+          processedByAgentId: caller.agentId,
+          processedByAgentName: caller.name,
+        }
+      : {}),
     status: 'approved',
     timestamp: new Date().toLocaleString(),
   };
@@ -8591,7 +8732,10 @@ app.post('/api/admin/cash-deposit', (req, res) => {
     player,
     transaction: newTx,
     players: Array.from(playersByPhone.values()),
-    transactions: serverTransactions,
+    transactions:
+      caller.role === 'agent' && caller.agentId
+        ? getTransactionsForAgent(caller.agentId)
+        : serverTransactions,
   });
 });
 
@@ -8649,7 +8793,8 @@ function constantTimeSecretMatches(provided: string, expected: string): boolean 
 
 function processIncomingBankSms(
   rawSms: string,
-  rawSender = '127'
+  rawSender = '127',
+  targetAgent?: { id: string; name: string }
 ): {
   success: boolean;
   statusText: string;
@@ -8873,6 +9018,12 @@ function processIncomingBankSms(
     }
 
     // Add to verified receipts pool
+    const txAgentId = pendingTx.agentId || targetAgent?.id;
+    const txAgentName = pendingTx.agentName || targetAgent?.name;
+    if (txAgentId && !pendingTx.agentId) {
+      pendingTx.agentId = txAgentId;
+      pendingTx.agentName = txAgentName || 'Agent';
+    }
     verifiedBankSmsReceipts.unshift({
       id: logId,
       bank: detectedBank,
@@ -8883,6 +9034,7 @@ function processIncomingBankSms(
       receivedAt: Date.now(),
       matchedTxId: pendingTx.id,
       matchedUserPhone: player.phone,
+      ...(txAgentId ? { agentId: txAgentId, agentName: txAgentName || 'Agent' } : {}),
       status: 'auto_approved',
     });
     if (verifiedBankSmsReceipts.length > 100) verifiedBankSmsReceipts.pop();
@@ -8899,6 +9051,7 @@ function processIncomingBankSms(
       detectedType: parsed.detectedType,
       statusText,
       matchedPlayerPhone: player.phone,
+      ...(txAgentId ? { agentId: txAgentId, agentName: txAgentName || 'Agent' } : {}),
     });
     if (receivedWebhookSmsLogs.length > 100) receivedWebhookSmsLogs.pop();
 
@@ -8986,6 +9139,7 @@ function processIncomingBankSms(
       amount: amt,
       referenceNumber: normRef,
       fullSmsText: text,
+      ...(targetAgent ? { agentId: targetAgent.id, agentName: targetAgent.name } : {}),
       status: 'approved',
       timestamp: new Date().toLocaleString(),
     };
@@ -9001,6 +9155,7 @@ function processIncomingBankSms(
       receivedAt: Date.now(),
       matchedTxId: autoTx.id,
       matchedUserPhone: player.phone,
+      ...(targetAgent ? { agentId: targetAgent.id, agentName: targetAgent.name } : {}),
       status: 'auto_approved',
     });
     if (verifiedBankSmsReceipts.length > 100) verifiedBankSmsReceipts.pop();
@@ -9017,6 +9172,7 @@ function processIncomingBankSms(
       detectedType: parsed.detectedType,
       statusText,
       matchedPlayerPhone: player.phone,
+      ...(targetAgent ? { agentId: targetAgent.id, agentName: targetAgent.name } : {}),
     });
     if (receivedWebhookSmsLogs.length > 100) receivedWebhookSmsLogs.pop();
 
@@ -9052,6 +9208,7 @@ function processIncomingBankSms(
     senderPhone: detectedSenderPhone,
     rawSms: text,
     receivedAt: Date.now(),
+    ...(targetAgent ? { agentId: targetAgent.id, agentName: targetAgent.name } : {}),
     status: 'ready_for_claim',
   });
   if (verifiedBankSmsReceipts.length > 100) verifiedBankSmsReceipts.pop();
@@ -9068,6 +9225,7 @@ function processIncomingBankSms(
     detectedType: parsed.detectedType,
     statusText,
     matchedPlayerPhone: detectedSenderPhone,
+    ...(targetAgent ? { agentId: targetAgent.id, agentName: targetAgent.name } : {}),
   });
   if (receivedWebhookSmsLogs.length > 100) receivedWebhookSmsLogs.pop();
 
@@ -9183,7 +9341,23 @@ const handleIncomingSmsWebhook = (req: express.Request, res: express.Response) =
     return;
   }
 
-  const result = processIncomingBankSms(smsText, sender);
+  const agentParam =
+    (typeof req.query.agent === 'string' ? req.query.agent : '') ||
+    pickFirstStringField(rawBodyObj, ['agent', 'agentId', 'agentUsername']);
+  const cleanAgentQuery = agentParam.trim().toLowerCase();
+  const matchedWebhookAgent = cleanAgentQuery
+    ? serverAgentAdmins.find(
+        (a) =>
+          a.isActive &&
+          (a.id.toLowerCase() === cleanAgentQuery || a.username.toLowerCase() === cleanAgentQuery)
+      )
+    : undefined;
+
+  const result = processIncomingBankSms(
+    smsText,
+    sender,
+    matchedWebhookAgent ? { id: matchedWebhookAgent.id, name: matchedWebhookAgent.name } : undefined
+  );
   res.json({
     ok: true,
     ...result,
@@ -9219,12 +9393,18 @@ app.get('/api/webhook/sms/logs', (req, res) => {
     });
     return;
   }
+  const agentLogs = receivedWebhookSmsLogs.filter(
+    (l) => !l.agentId || l.agentId === caller.agentId
+  );
+  const agentReceipts = verifiedBankSmsReceipts.filter(
+    (r) => !r.agentId || r.agentId === caller.agentId
+  );
   res.json({
     ok: true,
     isSuperAdmin: false,
     smsWebhookEnabled: adminPinConfig.smsWebhookEnabled !== false,
-    logs: receivedWebhookSmsLogs,
-    verifiedReceipts: verifiedBankSmsReceipts,
+    logs: agentLogs,
+    verifiedReceipts: agentReceipts,
   });
 });
 
@@ -9342,6 +9522,17 @@ app.post('/api/webhook/sms/verify-receipt', async (req, res) => {
       : `[Webhook Verified by Super Admin]`;
 
   if (pendingTx) {
+    if (
+      caller.role === 'agent' &&
+      !doesTransactionBelongToAgent(pendingTx, caller.agentId || '')
+    ) {
+      res.status(403).json({
+        ok: false,
+        error: '⛔ ይህ የገቢ ጥያቄ የእርስዎ ኤጀንት አይደለም! ማረጋገጥ የሚችሉት የራስዎን ግብይት ብቻ ነው።',
+      });
+      return;
+    }
+
     const normTxRef = normalizeTransactionReference(pendingTx.referenceNumber);
     const hasWebhookProof = Boolean(
       receipt ||
@@ -9383,6 +9574,12 @@ app.post('/api/webhook/sms/verify-receipt', async (req, res) => {
     pendingTx.fullSmsText = pendingTx.fullSmsText
       ? `${pendingTx.fullSmsText} • ${actorMarker}`
       : actorMarker;
+    if (caller.role === 'agent' && caller.agentId) {
+      pendingTx.agentId = pendingTx.agentId || caller.agentId;
+      pendingTx.agentName = pendingTx.agentName || caller.name;
+      pendingTx.processedByAgentId = caller.agentId;
+      pendingTx.processedByAgentName = caller.name;
+    }
 
     const player = ensurePlayerRecord(pendingTx.userPhone, pendingTx.userName, pendingTx.chatId);
     const bonusPct = getActiveDepositBonusPct();
@@ -9407,10 +9604,18 @@ app.post('/api/webhook/sms/verify-receipt', async (req, res) => {
       receipt.status = 'auto_approved';
       receipt.matchedTxId = pendingTx.id;
       receipt.matchedUserPhone = player.phone;
+      if (caller.role === 'agent' && caller.agentId) {
+        receipt.agentId = receipt.agentId || caller.agentId;
+        receipt.agentName = receipt.agentName || caller.name;
+      }
     }
     if (logEntry) {
       logEntry.matchedPlayerPhone = player.phone;
       logEntry.statusText = `✅ ተረጋግጦ ጸድቋል (${player.phone}) • ${actorMarker}`;
+      if (caller.role === 'agent' && caller.agentId) {
+        logEntry.agentId = logEntry.agentId || caller.agentId;
+        logEntry.agentName = logEntry.agentName || caller.name;
+      }
     }
 
     const runningBotToken =
@@ -9439,14 +9644,25 @@ app.post('/api/webhook/sms/verify-receipt', async (req, res) => {
 
     saveBotsToDisk();
     broadcastRealtimeSync();
+    const scopedLogs =
+      caller.role === 'agent'
+        ? receivedWebhookSmsLogs.filter((l) => !l.agentId || l.agentId === caller.agentId)
+        : receivedWebhookSmsLogs;
+    const scopedReceipts =
+      caller.role === 'agent'
+        ? verifiedBankSmsReceipts.filter((r) => !r.agentId || r.agentId === caller.agentId)
+        : verifiedBankSmsReceipts;
     res.json({
       ok: true,
       statusText: `✅ የ ${player.name} (${pendingTx.amount} Br) ገቢ በ Webhook ተረጋግጦ ጸድቋል!`,
       tx: pendingTx,
       player,
-      logs: receivedWebhookSmsLogs,
-      verifiedReceipts: verifiedBankSmsReceipts,
-      transactions: serverTransactions,
+      logs: scopedLogs,
+      verifiedReceipts: scopedReceipts,
+      transactions:
+        caller.role === 'agent' && caller.agentId
+          ? getTransactionsForAgent(caller.agentId)
+          : serverTransactions,
       players: Array.from(playersByPhone.values()),
     });
     return;
@@ -9457,6 +9673,13 @@ app.post('/api/webhook/sms/verify-receipt', async (req, res) => {
     res.status(404).json({
       ok: false,
       error: '❌ ይህ የ Webhook ደረሰኝ አልተገኘም።',
+    });
+    return;
+  }
+  if (caller.role === 'agent' && receipt.agentId && receipt.agentId !== caller.agentId) {
+    res.status(403).json({
+      ok: false,
+      error: '⛔ ይህ የ Webhook ደረሰኝ የሌላ ኤጀንት ነው!',
     });
     return;
   }
@@ -9529,6 +9752,16 @@ app.post('/api/webhook/sms/verify-receipt', async (req, res) => {
     amount: receipt.amount,
     referenceNumber: receipt.referenceNumber,
     fullSmsText: `${receipt.rawSms} • ${actorMarker}`,
+    ...(caller.role === 'agent' && caller.agentId
+      ? {
+          agentId: caller.agentId,
+          agentName: caller.name,
+          processedByAgentId: caller.agentId,
+          processedByAgentName: caller.name,
+        }
+      : receipt.agentId
+      ? { agentId: receipt.agentId, agentName: receipt.agentName }
+      : {}),
     status: 'approved',
     timestamp: new Date().toLocaleString(),
   };
@@ -9537,9 +9770,17 @@ app.post('/api/webhook/sms/verify-receipt', async (req, res) => {
   receipt.status = 'auto_approved';
   receipt.matchedTxId = newTx.id;
   receipt.matchedUserPhone = player.phone;
+  if (caller.role === 'agent' && caller.agentId) {
+    receipt.agentId = receipt.agentId || caller.agentId;
+    receipt.agentName = receipt.agentName || caller.name;
+  }
   if (logEntry) {
     logEntry.matchedPlayerPhone = player.phone;
     logEntry.statusText = `✅ ተረጋግጦ ገቢ ሆኗል (${player.phone}) • ${actorMarker}`;
+    if (caller.role === 'agent' && caller.agentId) {
+      logEntry.agentId = logEntry.agentId || caller.agentId;
+      logEntry.agentName = logEntry.agentName || caller.name;
+    }
   }
 
   const runningBotToken =
@@ -9568,20 +9809,43 @@ app.post('/api/webhook/sms/verify-receipt', async (req, res) => {
 
   saveBotsToDisk();
   broadcastRealtimeSync();
+  const scopedLogs =
+    caller.role === 'agent'
+      ? receivedWebhookSmsLogs.filter((l) => !l.agentId || l.agentId === caller.agentId)
+      : receivedWebhookSmsLogs;
+  const scopedReceipts =
+    caller.role === 'agent'
+      ? verifiedBankSmsReceipts.filter((r) => !r.agentId || r.agentId === caller.agentId)
+      : verifiedBankSmsReceipts;
   res.json({
     ok: true,
     statusText: `✅ Ref ${receipt.referenceNumber} (+${receipt.amount.toFixed(2)} ETB) ተረጋግጦ ለ ${player.phone} ገቢ ሆኗል!`,
     tx: newTx,
     player,
-    logs: receivedWebhookSmsLogs,
-    verifiedReceipts: verifiedBankSmsReceipts,
-    transactions: serverTransactions,
+    logs: scopedLogs,
+    verifiedReceipts: scopedReceipts,
+    transactions:
+      caller.role === 'agent' && caller.agentId
+        ? getTransactionsForAgent(caller.agentId)
+        : serverTransactions,
     players: Array.from(playersByPhone.values()),
   });
 });
 
-// Fetch latest transactions queue for Admin & Wallet sync
-app.get('/api/transactions', (_req, res) => {
+// Fetch latest transactions queue for Admin & Wallet sync (Agents see strictly their own transactions!)
+app.get('/api/transactions', (req, res) => {
+  const caller = getAdminCaller(req);
+  if (caller?.role === 'agent' && caller.agentId) {
+    const agentTxs = getTransactionsForAgent(caller.agentId);
+    res.json({
+      ok: true,
+      scopedToAgentId: caller.agentId,
+      transactions: agentTxs,
+      pendingCount: agentTxs.filter((t) => t.status === 'pending').length,
+      players: Array.from(playersByPhone.values()),
+    });
+    return;
+  }
   res.json({
     ok: true,
     transactions: serverTransactions,
@@ -9622,6 +9886,14 @@ app.post('/api/transactions/approve', async (req, res) => {
   const caller = requireAdminPermission(req, res, requiredPerm);
   if (!caller) return;
 
+  if (caller.role === 'agent' && !doesTransactionBelongToAgent(tx, caller.agentId || '')) {
+    res.status(403).json({
+      ok: false,
+      error: '⛔ ይህ ግብይት የእርስዎ ኤጀንት አይደለም! ማጽደቅ ወይም ውድቅ ማድረግ የሚችሉት የራስዎን ኤጀንት ግብይቶች ብቻ ነው።',
+    });
+    return;
+  }
+
   const previousStatus = tx.status;
 
   // Guard against approving a duplicate deposit reference number
@@ -9658,7 +9930,11 @@ app.post('/api/transactions/approve', async (req, res) => {
   }
 
   tx.status = status;
-  if (caller.role === 'agent') {
+  if (caller.role === 'agent' && caller.agentId) {
+    tx.agentId = tx.agentId || caller.agentId;
+    tx.agentName = tx.agentName || caller.name;
+    tx.processedByAgentId = caller.agentId;
+    tx.processedByAgentName = caller.name;
     const actorMarker = `[${status === 'approved' ? 'Approved' : 'Rejected'} by Agent: ${caller.name}]`;
     tx.fullSmsText = tx.fullSmsText
       ? `${tx.fullSmsText} • ${actorMarker}`
@@ -9745,7 +10021,10 @@ app.post('/api/transactions/approve', async (req, res) => {
     transaction: tx,
     player,
     globalWalletBalance,
-    transactions: serverTransactions,
+    transactions:
+      caller.role === 'agent' && caller.agentId
+        ? getTransactionsForAgent(caller.agentId)
+        : serverTransactions,
     players: Array.from(playersByPhone.values()),
   });
 });
@@ -9889,12 +10168,48 @@ app.get('/api/admin/session', (req, res) => {
   });
 });
 
+// Agent-Scoped Own Dashboard & Super-Admin Per-Agent Summary
+app.get('/api/agent/dashboard', (req, res) => {
+  const caller = requireAdminPermission(req, res);
+  if (!caller) return;
+  if (caller.role === 'agent' && caller.agentId) {
+    const agent = serverAgentAdmins.find((a) => a.id === caller.agentId);
+    if (!agent) {
+      res.status(404).json({ ok: false, error: '❌ ኤጀንቱ አልተገኘም!' });
+      return;
+    }
+    const stats = buildAgentFinancialStats(agent.id);
+    const ownBanks = persistedBankAccounts.filter((b) => b.ownerAgentId === agent.id);
+    const ownTxs = getTransactionsForAgent(agent.id);
+    res.json({
+      ok: true,
+      role: 'agent',
+      agent: sanitizeAgentAdminForClient(agent),
+      stats,
+      bankAccounts: ownBanks,
+      transactions: ownTxs,
+    });
+    return;
+  }
+  res.json({
+    ok: true,
+    role: 'super_admin',
+    perAgentStats: serverAgentAdmins.map((ag) => ({
+      ...sanitizeAgentAdminForClient(ag),
+      stats: buildAgentFinancialStats(ag.id),
+    })),
+  });
+});
+
 // Super-Admin-Only Agent Admin CRUD Routes
 app.get('/api/admin/agents', (req, res) => {
   if (!requireSuperAdmin(req, res)) return;
   res.json({
     ok: true,
-    agents: serverAgentAdmins.map(sanitizeAgentAdminForClient),
+    agents: serverAgentAdmins.map((ag) => ({
+      ...sanitizeAgentAdminForClient(ag),
+      stats: buildAgentFinancialStats(ag.id),
+    })),
   });
 });
 

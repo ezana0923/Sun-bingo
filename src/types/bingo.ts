@@ -98,6 +98,11 @@ export interface TransactionRecord {
   fullSmsText?: string;
   receiptImageUrl?: string;
   recipientPhone?: string;
+  bankAccountId?: string;
+  agentId?: string;
+  agentName?: string;
+  processedByAgentId?: string;
+  processedByAgentName?: string;
   status: 'approved' | 'pending' | 'rejected';
   timestamp: string;
 }
