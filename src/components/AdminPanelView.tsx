@@ -848,7 +848,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [smsWebhookUrl, setSmsWebhookUrl] = useState<string>(() =>
     typeof window !== 'undefined'
       ? `${window.location.origin}/api/webhook/sms`
-      : 'https://sun-games.onrender.com/api/webhook/sms'
+      : 'https://sun-bingo-faap.onrender.com/api/webhook/sms'
   );
   const [smsWebhookSecret, setSmsWebhookSecret] = useState<string>('');
   const [smsWebhookSecretInput, setSmsWebhookSecretInput] = useState<string>('');
@@ -904,9 +904,15 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [renderAppUrl, setRenderAppUrl] = useState(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('ezi_render_app_url');
-      if (saved && saved !== 'https://sun-bingo-faap.onrender.com') return saved;
+      if (saved && saved !== 'https://sun-games.onrender.com') return saved;
+      if (saved === 'https://sun-games.onrender.com') {
+        localStorage.setItem('ezi_render_app_url', 'https://sun-bingo-faap.onrender.com');
+      }
+      if (window.location.hostname.endsWith('.onrender.com')) {
+        return window.location.origin;
+      }
     }
-    return 'https://sun-games.onrender.com';
+    return 'https://sun-bingo-faap.onrender.com';
   });
   const [pingStatus, setPingStatus] = useState<string | null>(null);
   const [isPinging, setIsPinging] = useState(false);
@@ -996,7 +1002,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
         body: JSON.stringify({
           deployHookUrl: val,
-          renderAppUrl: renderAppUrl.trim() || 'https://sun-games.onrender.com',
+          renderAppUrl: renderAppUrl.trim() || 'https://sun-bingo-faap.onrender.com',
         }),
       });
       const data = await res.json();
@@ -6885,7 +6891,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const envText = `NODE_ENV=production\nNODE_VERSION=22.23.4\nPORT=10000\nSHARED_APP_URL=https://sun-games.onrender.com\nADMIN_SECRET_PIN=<your-secret-pin>`;
+                    const envText = `NODE_ENV=production\nNODE_VERSION=22.23.4\nPORT=10000\nSHARED_APP_URL=https://sun-bingo-faap.onrender.com\nADMIN_SECRET_PIN=<your-secret-pin>`;
                     navigator.clipboard.writeText(envText);
                     showToast(`✓ ${at.common.copied}`);
                   }}
@@ -6911,7 +6917,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 </div>
                 <div className="p-2.5 rounded-lg bg-black/30 border border-slate-800 sm:col-span-2">
                   <span className="text-slate-400 text-[10px] block">SHARED_APP_URL</span>
-                  <span className="text-amber-300 font-bold">https://sun-games.onrender.com</span>
+                  <span className="text-amber-300 font-bold">https://sun-bingo-faap.onrender.com</span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-black/30 border border-slate-800">
                   <span className="text-slate-400 text-[10px] block">ADMIN_SECRET_PIN</span>
@@ -7420,9 +7426,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
               {(() => {
                 const currentOrigin =
-                  typeof window !== 'undefined' ? window.location.origin : 'https://sun-games.onrender.com';
+                  typeof window !== 'undefined' ? window.location.origin : 'https://sun-bingo-faap.onrender.com';
                 const currentAgentUrl = `${currentOrigin}/#agent`;
-                const liveAgentUrl = `${(renderAppUrl || 'https://sun-games.onrender.com').replace(/\/$/, '')}/#agent`;
+                const liveAgentUrl = `${(renderAppUrl || 'https://sun-bingo-faap.onrender.com').replace(/\/$/, '')}/#agent`;
                 const items = [
                   { label: at.agents.currentUrlLabel, url: currentAgentUrl },
                   ...(liveAgentUrl !== currentAgentUrl
@@ -7743,7 +7749,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                               const base =
                                 typeof window !== 'undefined'
                                   ? window.location.origin
-                                  : renderAppUrl || 'https://sun-games.onrender.com';
+                                  : renderAppUrl || 'https://sun-bingo-faap.onrender.com';
                               const txt = `${base}/#agent\nUsername: ${ag.username}`;
                               navigator.clipboard.writeText(txt).catch(() => {});
                               showToast(`📋 ${ag.name} — ${at.common.copied}`);
@@ -8268,7 +8274,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       localStorage.setItem('ezi_render_app_url', val);
                     }
                   }}
-                  placeholder="https://sun-games.onrender.com"
+                  placeholder="https://sun-bingo-faap.onrender.com"
                   className={`flex-1 px-3.5 py-2.5 rounded-xl text-xs font-mono-tabular border ${
                     isDark ? 'bg-[#14141d] border-slate-800 text-white' : 'bg-slate-50 border-slate-300'
                   }`}
