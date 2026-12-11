@@ -53,7 +53,7 @@ import {
   History,
 } from 'lucide-react';
 import { RevenueTrendChart } from './RevenueTrendChart';
-import { BINGO_PATTERNS } from '../data/bingoPatterns';
+import { BINGO_PATTERNS, getRuleTitleByLang } from '../data/bingoPatterns';
 import { PWAInstallButton } from './PWAInstallButton';
 import { connectTelegramBotEverywhere, disconnectTelegramBotEverywhere } from '../utils/telegramBotBridge';
 import {
@@ -73,12 +73,14 @@ import {
   subscribeAdminSession,
 } from '../utils/realtimeRoomClient';
 import { PAYMENT_ACCOUNTS } from '../utils/translations';
+import { getAdminTranslations } from '../utils/adminTranslations';
 import {
   AutoNotifyGamesConfig,
   BankPaymentAccount,
   CallSpeed,
   GameHistoryRecord,
   HeroBannerAd,
+  Language,
   TransactionRecord,
   UserAccount,
 } from '../types/bingo';
@@ -308,7 +310,20 @@ interface AdminPanelViewProps {
   }[];
   onApprovePendingClaim?: (cartelaId: number) => void;
   onRejectPendingClaim?: (cartelaId: number) => void;
+  language?: Language;
+  onChangeLanguage?: (lang: Language) => void;
 }
+
+const readStoredAdminLang = (): Language => {
+  if (typeof window !== 'undefined') {
+    const s =
+      localStorage.getItem('ezi_selected_language') ||
+      localStorage.getItem('ezi_fast_language') ||
+      localStorage.getItem('ezi_regular_language');
+    if (s === 'am' || s === 'ti' || s === 'om' || s === 'en') return s;
+  }
+  return 'am';
+};
 
 export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   isAdminAuthenticated,
@@ -376,7 +391,28 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   pendingVerificationCartelas = [],
   onApprovePendingClaim,
   onRejectPendingClaim,
+  language,
+  onChangeLanguage,
 }) => {
+  const [localLang, setLocalLang] = useState<Language>(language ?? readStoredAdminLang());
+  useEffect(() => {
+    if (language) setLocalLang(language);
+  }, [language]);
+  const activeLang = language ?? localLang;
+  const at = getAdminTranslations(activeLang);
+
+  const handleSelectAdminLanguage = (next: Language) => {
+    setLocalLang(next);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('ezi_selected_language', next);
+        localStorage.setItem('ezi_fast_language', next);
+        localStorage.setItem('ezi_regular_language', next);
+      } catch {}
+    }
+    onChangeLanguage?.(next);
+  };
+
   // Admin Role & Agent RBAC Session (in-memory only)
   const [adminSession, setAdminSessionState] = useState<AdminSessionInfo | null>(() =>
     getAdminSession()
@@ -1082,7 +1118,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     const u = adminUser.trim().toLowerCase();
     const p = adminPass.trim();
     if (!u || !p) {
-      setLoginError('እባክዎ መለያ ስም እና የይለፍ ቃል / PIN ያስገቡ!');
+      setLoginError(at.panelLogin.errEmpty);
       return;
     }
     setIsAdminLoginSubmitting(true);
@@ -1100,9 +1136,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         onAdminLoginSuccess?.();
         return;
       }
-      setLoginError(data?.error || 'የተሳሳተ መለያ ስም፣ የይለፍ ቃል ወይም PIN!');
+      setLoginError(data?.error || at.panelLogin.errInvalid);
     } catch {
-      setLoginError('ከሰርቨር ጋር መገናኘት አልተቻለም። እባክዎ ቆይተው ይሞክሩ።');
+      setLoginError(at.common.serverConnError);
     } finally {
       setIsAdminLoginSubmitting(false);
     }
@@ -1112,28 +1148,50 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     return (
       <div className="max-w-md mx-auto my-8 px-2">
         <div
-          className={`rounded-2xl border p-6 shadow-2xl space-y-5 ${
+          className={`rounded-2xl border p-6 shadow-2xl space-y-5 relative ${
             isDark
               ? 'bg-[#181824] border-slate-800 text-slate-100'
               : 'bg-white border-slate-200 text-slate-900'
           }`}
         >
+          <div className="flex justify-end">
+            <div className="flex items-center gap-1.5">
+              <Globe className="w-3.5 h-3.5 text-amber-400" />
+              <select
+                value={activeLang}
+                onChange={(e) => handleSelectAdminLanguage(e.target.value as Language)}
+                aria-label={at.header.selectLanguage}
+                className={`text-xs font-black rounded-lg px-2 py-1 border focus:outline-none cursor-pointer ${
+                  isDark
+                    ? 'bg-[#11111a] border-slate-700 text-amber-300'
+                    : 'bg-slate-50 border-slate-300 text-slate-800'
+                }`}
+              >
+                {at.langOptions.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.flag} {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
           <div className="flex flex-col items-center text-center space-y-2">
             <div className="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg">
               <Lock className="w-7 h-7" />
             </div>
             <h2 className="text-lg sm:text-xl font-extrabold">
-              የቁጥጥር ፓነል መግቢያ (Admin Login)
+              {at.panelLogin.title}
             </h2>
             <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              ወደ Sun Bingo የቁጥጥር ዳሽቦርድ ለመግባት Username እና Password ወይም PIN ያስገቡ።
+              {at.panelLogin.subtitle}
             </p>
           </div>
 
           <form onSubmit={handleAdminLoginSubmit} className="space-y-4" autoComplete="off">
             <div>
               <label className="block text-xs font-extrabold mb-1">
-                መለያ ስም (Username)፦
+                {at.panelLogin.usernameLabel}
               </label>
               <input
                 type="text"
@@ -1141,7 +1199,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 required
                 value={adminUser}
                 onChange={(e) => setAdminUser(e.target.value)}
-                placeholder="መለያ ስም ያስገቡ"
+                placeholder={at.panelLogin.usernamePlaceholder}
                 className={`w-full px-3.5 py-2.5 rounded-xl text-sm border focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
                   isDark
                     ? 'bg-[#11111a] border-slate-700 text-white'
@@ -1152,7 +1210,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
             <div>
               <label className="block text-xs font-extrabold mb-1">
-                የይለፍ ቃል / PIN (Password / PIN)፦
+                {at.panelLogin.passPinLabel}
               </label>
               <div className="relative">
                 <input
@@ -1172,7 +1230,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   type="button"
                   onClick={() => setShowAdminLoginPass((prev) => !prev)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
-                  title={showAdminLoginPass ? 'ደብቅ' : 'አሳይ'}
+                  title={showAdminLoginPass ? at.common.hide : at.common.show}
                 >
                   {showAdminLoginPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -1190,7 +1248,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               disabled={isAdminLoginSubmitting}
               className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm cursor-pointer shadow-md transition-colors disabled:opacity-60"
             >
-              {isAdminLoginSubmitting ? 'በማረጋገጥ ላይ...' : 'ወደ ቁጥጥር ዳሽቦርድ ግባ (Sign In)'}
+              {isAdminLoginSubmitting ? at.panelLogin.verifying : at.panelLogin.signInBtn}
             </button>
           </form>
         </div>
@@ -1264,17 +1322,17 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     const hrs = Math.floor(s / 3600);
     const mins = Math.floor((s % 3600) / 60);
     const secs = s % 60;
-    if (hrs > 0) return `${hrs} ሰዓት ${mins} ደቂቃ`;
-    if (mins > 0) return `${mins} ደቂቃ ${secs} ሰከንድ`;
-    return `${secs} ሰከንድ`;
+    if (hrs > 0) return `${hrs} ${at.overview.hoursUnit} ${mins} ${at.overview.minsUnit}`;
+    if (mins > 0) return `${mins} ${at.overview.minsUnit} ${secs} ${at.overview.secsUnit}`;
+    return `${secs} ${at.overview.secsUnit}`;
   };
 
   const formatPresenceGame = (g: string) => {
-    if (g === 'fast') return '⚡ Fast Bingo';
-    if (g === 'regular') return '✨ ልዩ ቢንጎ';
-    if (g === 'keno') return '🎰 Fast Keno';
-    if (g === 'ramino') return '🃏 ራሚኖ (CONKER)';
-    return '🏠 ዋና ገጽ (Home)';
+    if (g === 'fast') return at.overview.gameFast;
+    if (g === 'regular') return at.overview.gameRegular;
+    if (g === 'keno') return at.overview.gameKeno;
+    if (g === 'ramino') return at.overview.gameRamino;
+    return at.overview.gameHome;
   };
 
   const totalSystemProfit = Math.max(
@@ -1367,79 +1425,79 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   }[] = [
     {
       id: 'overview',
-      label: 'Overview',
+      label: at.tabs.overview,
       icon: <LayoutDashboard className="w-4 h-4" />,
     },
     {
       id: 'game_control',
-      label: 'Game Control',
+      label: at.tabs.game_control,
       icon: <Gamepad2 className="w-4 h-4" />,
     },
     {
       id: 'banners',
-      label: 'Ads Creator (ማስታወቂያ)',
+      label: at.tabs.banners,
       icon: <Megaphone className="w-4 h-4" />,
       badge: !homeAdsEnabled ? 'OFF' : heroBanners.length > 0 ? heroBanners.length : undefined,
     },
     {
       id: 'banks',
-      label: 'Add Bank (ባንኮች)',
+      label: at.tabs.banks,
       icon: <Landmark className="w-4 h-4" />,
       badge: bankAccounts.length > 0 ? bankAccounts.length : undefined,
     },
     {
       id: 'users',
-      label: 'Users',
+      label: at.tabs.users,
       icon: <Users className="w-4 h-4" />,
       badge: users.length,
     },
     {
       id: 'bonuses',
-      label: 'Bonuses',
+      label: at.tabs.bonuses,
       icon: <Gift className="w-4 h-4" />,
     },
     {
       id: 'deposits',
-      label: 'Deposits',
+      label: at.tabs.deposits,
       icon: <ArrowDownCircle className="w-4 h-4" />,
       badge: pendingDepositsCount > 0 ? pendingDepositsCount : undefined,
     },
     {
       id: 'withdrawals',
-      label: 'Withdrawals',
+      label: at.tabs.withdrawals,
       icon: <ArrowUpCircle className="w-4 h-4" />,
       badge: pendingWithdrawalsCount > 0 ? pendingWithdrawalsCount : undefined,
     },
     {
       id: 'transactions',
-      label: 'የግብይት ታሪክ (History)',
+      label: at.tabs.transactions,
       icon: <History className="w-4 h-4" />,
       badge: transactions.length > 0 ? transactions.length : undefined,
     },
     {
       id: 'sms_webhook',
-      label: '📱 SMS Webhook (Auto)',
+      label: at.tabs.sms_webhook,
       icon: <Smartphone className="w-4 h-4" />,
     },
     {
       id: 'render_cloud',
-      label: '🚀 Render ክላውድ',
+      label: at.tabs.render_cloud,
       icon: <Server className="w-4 h-4 text-cyan-400" />,
     },
     {
       id: 'broadcast',
-      label: 'Broadcast',
+      label: at.tabs.broadcast,
       icon: <Send className="w-4 h-4" />,
     },
     {
       id: 'agents',
-      label: '👥 ኤጀንቶች (Agents)',
+      label: at.tabs.agents,
       icon: <Shield className="w-4 h-4 text-amber-400" />,
       badge: agentAdmins.length > 0 ? agentAdmins.length : undefined,
     },
     {
       id: 'settings',
-      label: 'Settings',
+      label: at.tabs.settings,
       icon: <Sliders className="w-4 h-4" />,
     },
   ];
@@ -1843,7 +1901,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     <div className="space-y-4 pb-8">
       {/* Top Bar: Clean Title + Action Icons */}
       <div
-        className={`rounded-2xl border px-4 py-3 flex items-center justify-between gap-2 ${
+        className={`rounded-2xl border px-4 py-3 flex items-center justify-between gap-2 flex-wrap ${
           isDark
             ? 'bg-[#151521] border-slate-800/80 text-white'
             : 'bg-white border-slate-200 text-slate-900'
@@ -1857,45 +1915,69 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-sm sm:text-base font-black tracking-tight">
                 {isAgent
-                  ? `🛡️ ኤጀንት አድሚን — ${adminSession?.name || 'Agent'}`
-                  : 'SUN GAMES Admin Control Center'}
+                  ? at.header.agentTitle(adminSession?.name || 'Agent')
+                  : at.header.superAdminTitle}
               </h2>
               {isAgent && (
                 <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-black">
-                  @{adminSession?.username} • Agent Access
+                  @{adminSession?.username} • {at.header.agentAccessBadge}
                 </span>
               )}
             </div>
             <p className="text-[11px] text-slate-400">
               {isAgent
-                ? 'የተፈቀዱ ስራዎች ብቻ — ዋና ሴኪዩሪቲ እና የሲስተም ቅንብሮች የተቆለፉ ናቸው'
-                : 'Fast Bingo • ልዩ ቢንጎ • Keno • ራሚኖ'}
+                ? at.header.agentSubtitle
+                : at.header.superAdminSubtitle}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap justify-end">
+          {/* Admin Panel Language Switcher */}
+          <div
+            className={`flex items-center gap-1 px-2 py-1 rounded-xl border ${
+              isDark
+                ? 'bg-[#1c1c28] border-slate-700 text-amber-300'
+                : 'bg-slate-100 border-slate-300 text-slate-800'
+            }`}
+            title={at.header.selectLanguage}
+          >
+            <Globe className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <select
+              value={activeLang}
+              onChange={(e) => handleSelectAdminLanguage(e.target.value as Language)}
+              aria-label={at.header.selectLanguage}
+              className="bg-transparent text-xs font-black focus:outline-none cursor-pointer"
+            >
+              {at.langOptions.map((opt) => (
+                <option key={opt.code} value={opt.code} className="bg-slate-900 text-white">
+                  {opt.flag} {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <button
             type="button"
             onClick={() => {
               clearAdminSession();
               onAdminLogout?.();
             }}
-            title="አድሚን ቆልፍ (Lock Admin)"
+            title={at.header.lockTitle}
             className="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-400 font-bold text-xs flex items-center gap-1 cursor-pointer"
           >
             <Lock className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">ቆልፍ (Lock)</span>
+            <span className="hidden sm:inline">{at.header.lockShort}</span>
           </button>
           {onRefreshLiveState && (
             <button
               type="button"
               onClick={() => {
                 onRefreshLiveState();
-                showToast('✓ ከሰርቨር ጋር ታድሷል (Synced)!');
+                showToast(at.common.syncedToast);
               }}
               className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
-              title="Refresh"
+              title={at.common.refresh}
             >
               <RefreshCw className="w-4 h-4" />
             </button>
@@ -1909,7 +1991,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             className="px-3 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600 border border-rose-500/30 text-rose-400 hover:text-white font-bold text-xs flex items-center gap-1 cursor-pointer transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>ውጣ</span>
+            <span>{at.header.logout}</span>
           </button>
         </div>
       </div>
@@ -1980,11 +2062,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   <div className="space-y-0.5">
                     <div className="font-black text-rose-300">
                       {serverHasDbUrl
-                        ? `⚠️ የPostgreSQL ዳታቤዝ መገናኘት አልቻለም (${serverPgError || 'Connection failed'})`
-                        : '⚠️ PostgreSQL DATABASE_URL አልተገኘም'}
+                        ? at.overview.pgDisconnected(serverPgError || 'Connection failed')
+                        : at.overview.pgMissingUrl}
                     </div>
                     <p className="text-[11px] text-slate-300">
-                      ዳታቤዝ ካልተገናኘ የገቢ/ወጪ ጥያቄዎች፣ ዋሌቶች እና Telegram Bot በDeploy/Restart ጊዜ ይጠፋሉ። በRender Environment ውስጥ ትክክለኛ Neon DATABASE_URL ያዘምኑ።
+                      {at.overview.pgWarningDesc}
                     </p>
                   </div>
                   <button
@@ -1992,7 +2074,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     onClick={() => setActiveSubTab('render_cloud')}
                     className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-[11px] cursor-pointer shrink-0"
                   >
-                    🚀 Render / DB አስተካክል
+                    {at.overview.fixRenderDbBtn}
                   </button>
                 </div>
               )}
@@ -2000,10 +2082,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-xs flex flex-wrap items-center justify-between gap-2">
                   <div className="space-y-0.5">
                     <div className="font-black text-amber-300">
-                      🤖 የTelegram Bot ተቋርጧል (0 Active Bots)
+                      {at.overview.botDisconnected}
                     </div>
                     <p className="text-[11px] text-slate-300">
-                      ከTelegram Bot የሚላኩ ገቢ እና ወጪ ጥያቄዎች ወደ Admin እንዲደርሱ በSettings ውስጥ Bot Token ያገናኙ።
+                      {at.overview.botWarningDesc}
                     </p>
                   </div>
                   <button
@@ -2011,15 +2093,17 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     onClick={() => setActiveSubTab('settings')}
                     className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer shrink-0"
                   >
-                    ⚙️ Bot አገናኝ
+                    {at.overview.connectBotBtn}
                   </button>
                 </div>
               )}
             </div>
           )}
 
-          {/* Android APK Download Card */}
-          <PWAInstallButton isDark={isDark} variant="card" />
+          {/* Android APK Download Card — Super Admin Only (hidden from Agents) */}
+          {isSuperAdmin && (
+            <PWAInstallButton isDark={isDark} variant="card" language={activeLang} />
+          )}
 
           {/* Live Online Users & Exact Clock Time / Duration Monitor */}
           <div
@@ -2034,10 +2118,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <span className="w-3 h-3 rounded-full bg-emerald-400 animate-pulse" />
                 <div>
                   <h3 className="text-sm sm:text-base font-black">
-                    አሁን Online ያሉ ተጫዋቾች ({onlineNowUsers.length})
+                    {at.overview.onlinePlayersTitle(onlineNowUsers.length)}
                   </h3>
                   <p className="text-[11px] text-slate-400">
-                    ማን Online እንዳለ፣ ከስንት ሰዓት ጀምሮ እንደነበር እና የቆይታ ጊዜው
+                    {at.overview.onlinePlayersSub}
                   </p>
                 </div>
               </div>
@@ -2050,14 +2134,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   }}
                   className="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold cursor-pointer"
                 >
-                  ሁሉንም በ Users ይዩ →
+                  {at.overview.viewAllInUsers}
                 </button>
               )}
             </div>
 
             {mergedOnlineUsers.length === 0 ? (
               <div className="text-xs text-slate-400 py-3 text-center">
-                ለጊዜው የተመዘገበ Online ተጫዋች የለም።
+                {at.overview.noOnlinePlayers}
               </div>
             ) : (
               <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
@@ -2077,7 +2161,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                               : 'bg-slate-700/60 text-slate-400 border border-slate-600/40'
                           }`}
                         >
-                          {ou.isOnline ? '🟢 Online' : '⚪ Offline'}
+                          {ou.isOnline ? `🟢 ${at.common.online}` : `⚪ ${at.common.offline}`}
                         </span>
                         <span>{ou.name}</span>
                         <span className="font-mono-tabular text-xs text-slate-400">({ou.phone})</span>
@@ -2085,9 +2169,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       <div className="text-[11px] text-slate-400 flex items-center gap-2 flex-wrap">
                         <span className="text-indigo-400 font-bold">{formatPresenceGame(ou.game)}</span>
                         <span>·</span>
-                        <span>የገባበት ሰዓት: <b className="text-slate-200">{formatPresenceClock(ou.sessionStartedAt)}</b></span>
+                        <span>{at.overview.joinedAt} <b className="text-slate-200">{formatPresenceClock(ou.sessionStartedAt)}</b></span>
                         <span>·</span>
-                        <span>መጨረሻ የታየበት: <b className="text-slate-200">{formatPresenceClock(ou.lastSeenAt)}</b></span>
+                        <span>{at.overview.lastSeenAt} <b className="text-slate-200">{formatPresenceClock(ou.lastSeenAt)}</b></span>
                       </div>
                     </div>
                     <div className="text-left sm:text-right shrink-0">
@@ -2113,10 +2197,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           >
             <div className="flex items-center justify-between">
               <div className="text-xs sm:text-sm font-medium text-slate-400">
-                Total Users (ጠቅላላ ተጫዋቾች)
+                {at.overview.totalUsers}
               </div>
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 text-xs font-bold">
-                🟢 {onlineNowUsers.length} Online
+                🟢 {onlineNowUsers.length} {at.common.online}
               </span>
             </div>
             <div className="text-2xl sm:text-3xl font-black font-mono-tabular mt-1.5">
@@ -2133,7 +2217,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             }`}
           >
             <div className="text-xs sm:text-sm font-medium text-slate-400">
-              Total System Profit (ጠቅላላ የሲስተም ትርፍ)
+              {at.overview.totalProfit}
             </div>
             <div className="text-2xl sm:text-3xl font-black font-mono-tabular text-emerald-400 mt-1.5">
               {totalSystemProfit.toLocaleString()} Br
@@ -2151,11 +2235,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           >
             <div className="flex items-center justify-between">
               <div className="text-xs sm:text-sm font-medium text-slate-400">
-                Total Deposits (Approved)
+                {at.overview.totalDeposits}
               </div>
               {pendingDepositsCount > 0 && (
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-400 text-xs font-bold">
-                  {pendingDepositsCount} Pending
+                  {at.overview.pendingCount(pendingDepositsCount)}
                 </span>
               )}
             </div>
@@ -2175,11 +2259,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           >
             <div className="flex items-center justify-between">
               <div className="text-xs sm:text-sm font-medium text-slate-400">
-                Total Withdrawals (Approved)
+                {at.overview.totalWithdrawals}
               </div>
               {pendingWithdrawalsCount > 0 && (
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-400 text-xs font-bold">
-                  {pendingWithdrawalsCount} Pending
+                  {at.overview.pendingCount(pendingWithdrawalsCount)}
                 </span>
               )}
             </div>
@@ -2203,13 +2287,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 </div>
                 <div>
                   <h3 className="text-sm sm:text-base font-black tracking-tight flex items-center gap-2">
-                    <span>የ 30 ቀናት የቀን ገቢ እና የትርፍ እንቅስቃሴ (Daily Revenue Trends)</span>
-                    <span className="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 text-[10px] font-bold">
-                      Recharts
-                    </span>
+                    <span>{at.overview.revenueTrendTitle}</span>
                   </h3>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    ባለፉት 30 ቀናት በግብይት ታሪክ ላይ የተመሰረተ የቀን ገቢ (Net Revenue)፣ ተቀማጭ እና ወጪ
+                    {at.overview.revenueTrendSub}
                   </p>
                 </div>
               </div>
@@ -2217,11 +2298,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               {/* 30-Day Summary Stat Badges */}
               <div className="flex flex-wrap items-center gap-2">
                 <div className="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-mono-tabular text-xs font-black">
-                  <span className="text-[10px] text-slate-400 font-normal block">30 ቀናት የተጣራ ትርፍ:</span>
+                  <span className="text-[10px] text-slate-400 font-normal block">{at.overview.net30Days}</span>
                   +{total30DayNet.toLocaleString()} ETB
                 </div>
                 <div className="px-3 py-1.5 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 font-mono-tabular text-xs font-black">
-                  <span className="text-[10px] text-slate-400 font-normal block">ቀን አማካይ (Avg/Day):</span>
+                  <span className="text-[10px] text-slate-400 font-normal block">{at.overview.avgPerDay}</span>
                   {avg30DayDailyNet.toLocaleString()} ETB
                 </div>
               </div>
@@ -2229,7 +2310,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
             {/* Custom SVG Responsive Revenue Trend Chart */}
             <div className="w-full pt-1">
-              <RevenueTrendChart data={dailyRevenueData} isDark={isDark} />
+              <RevenueTrendChart data={dailyRevenueData} isDark={isDark} language={activeLang} />
             </div>
           </div>
 
@@ -2242,21 +2323,21 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             }`}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-black">Recent Games</h3>
+              <h3 className="text-base font-black">{at.overview.recentGamesTitle}</h3>
               {canSeeTab('game_control') && (
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('game_control')}
                   className="text-xs font-bold text-indigo-400 hover:underline cursor-pointer"
                 >
-                  Live Rooms &rarr;
+                  {at.overview.liveRoomsLink}
                 </button>
               )}
             </div>
 
             {gameHistory.length === 0 ? (
               <div className="text-xs text-slate-400 py-4 text-center">
-                ገና የተጠናቀቀ ጨዋታ የለም (No recent games completed yet).
+                {at.overview.noRecentGames}
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -2271,15 +2352,15 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   >
                     <div>
                       <div className="text-xs sm:text-sm font-extrabold flex items-center gap-2">
-                        <span>Game #{g.gameMatchId}</span>
+                        <span>{at.overview.gameWord}{g.gameMatchId}</span>
                         <span className="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 text-[10px] font-bold">
-                          {g.stakeAmount} Br Room
+                          {g.stakeAmount} Br {at.overview.roomWord}
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-400 mt-0.5">
-                        Winner:{' '}
+                        {at.overview.winnerLabel}{' '}
                         <b className="text-emerald-400">
-                          {g.winners?.[0]?.userName || 'Winner'} (Cartela #{g.winners?.[0]?.cartelaId || '-'})
+                          {g.winners?.[0]?.userName || '-'} ({at.overview.cartelaWord}{g.winners?.[0]?.cartelaId || '-'})
                         </b>{' '}
                         · {g.timestamp}
                       </div>
@@ -2289,7 +2370,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         {g.prizeAmount} Br
                       </div>
                       <div className="text-[10px] text-slate-400">
-                        {g.totalBallsCalled} balls
+                        {g.totalBallsCalled} {at.overview.ballsWord}
                       </div>
                     </div>
                   </div>
@@ -2315,10 +2396,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-black text-amber-400">
-                  👁️ የጨዋታዎች ማሳያ / መደበቂያ (Game Visibility Control)
+                  {at.gameControl.visibilityTitle}
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  ለማስተካከል የፈለጉትን ጨዋታ ከተጫዋቾች ዋና ገጽ (Home) ላይ መደበቅ (Hide) ወይም መልሶ ማሳየት (Show) ይችላሉ።
+                  {at.gameControl.visibilitySub}
                 </p>
               </div>
               {onToggleHomeAdsEnabled && (
@@ -2340,9 +2421,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   }`}
                 >
                   <Megaphone className="w-3.5 h-3.5" />
-                  <span>
-                    የፊት Ads: {homeAdsEnabled ? 'ON (ይታያል)' : 'OFF (ጠፍቷል)'}
-                  </span>
+                  <span>{at.gameControl.frontAdsLabel(homeAdsEnabled)}</span>
                 </button>
               )}
             </div>
@@ -2350,10 +2429,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {(
                 [
-                  { key: 'fast', label: '⚡ Fast Bingo' },
-                  { key: 'regular', label: '👑 ልዩ ቢንጎ' },
-                  { key: 'keno', label: '🎱 Keno' },
-                  { key: 'ramino', label: '♠️ ራሚኖ' },
+                  { key: 'fast', label: at.overview.gameFast },
+                  { key: 'regular', label: at.overview.gameRegular },
+                  { key: 'keno', label: at.overview.gameKeno },
+                  { key: 'ramino', label: at.overview.gameRamino },
                 ] as const
               ).map((item) => {
                 const state = gameVisibilityMap[item.key] || { visible: true, comingSoon: false };
@@ -2379,7 +2458,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             : 'bg-rose-500/20 text-rose-400'
                         }`}
                       >
-                        {state.visible ? 'ይታያል' : 'ተደብቋል'}
+                        {state.visible ? at.gameControl.visibleBadge : at.gameControl.hiddenBadge}
                       </span>
                     </div>
                     <div className="flex items-center gap-1">
@@ -2392,7 +2471,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
                         }`}
                       >
-                        {state.visible ? 'ደብቅ (Hide)' : 'አሳይ (Show)'}
+                        {state.visible ? at.gameControl.hideBtn : at.gameControl.showBtn}
                       </button>
                       <button
                         type="button"
@@ -2426,26 +2505,26 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               [
                 {
                   id: 'fast',
-                  label: '⚡ Fast Bingo',
-                  sub: '10 / 20 / 50 / 100 Br',
+                  label: at.overview.gameFast,
+                  sub: at.gameControl.fastSub,
                   activeClass: 'bg-amber-500 text-slate-950 border-amber-400',
                 },
                 {
                   id: 'regular',
-                  label: '👑 ልዩ ቢንጎ',
-                  sub: `መደብ፣ ደራሽ እና ${BINGO_PATTERNS.length} ሕጎች`,
+                  label: at.overview.gameRegular,
+                  sub: at.gameControl.regularSub(BINGO_PATTERNS.length),
                   activeClass: 'bg-emerald-500 text-slate-950 border-emerald-400',
                 },
                 {
                   id: 'keno',
-                  label: '🎱 Keno',
-                  sub: `${kenoAdminState.activePlayers} ተጫዋች`,
+                  label: at.overview.gameKeno,
+                  sub: at.gameControl.kenoSub(kenoAdminState.activePlayers),
                   activeClass: 'bg-cyan-500 text-slate-950 border-cyan-400',
                 },
                 {
                   id: 'ramino',
-                  label: '♠️ ራሚኖ',
-                  sub: `${raminoRoomsList.length} Private Rooms`,
+                  label: at.overview.gameRamino,
+                  sub: at.gameControl.raminoSub(raminoRoomsList.length),
                   activeClass: 'bg-purple-500 text-white border-purple-400',
                 },
               ] as const
@@ -2488,10 +2567,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-base sm:text-lg font-black text-cyan-400">
-                    🎱 የ Keno (ፈጣን ኬኖ) መቆጣጠሪያ
+                    {at.gameControl.kenoTitle}
                   </h3>
                   <p className="text-xs text-slate-400">
-                    የኬኖ ዙር ፍጥነት፣ ሰዓት እና ማቆሚያ/መቀጠያ እዚህ ይቆጣጠሩ።
+                    {at.gameControl.kenoDesc}
                   </p>
                 </div>
                 <span
@@ -2501,31 +2580,31 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
                   }`}
                 >
-                  {kenoAdminState.isPaused ? '⏸️ ቆሟል (PAUSED)' : '▶️ በመስራት ላይ (LIVE)'}
+                  {kenoAdminState.isPaused ? at.gameControl.kenoPaused : at.gameControl.kenoLive}
                 </span>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
-                  <div className="text-[11px] text-slate-400">ንቁ ተጫዋቾች</div>
+                  <div className="text-[11px] text-slate-400">{at.gameControl.kenoActivePlayers}</div>
                   <div className="text-lg font-black text-cyan-400 tabular-nums">
                     {kenoAdminState.activePlayers}
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
-                  <div className="text-[11px] text-slate-400">ጠቅላላ ትኬቶች</div>
+                  <div className="text-[11px] text-slate-400">{at.gameControl.kenoTotalTickets}</div>
                   <div className="text-lg font-black text-white tabular-nums">
                     {kenoAdminState.totalBetsCount}
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
-                  <div className="text-[11px] text-slate-400">የተወራረደ ብር</div>
+                  <div className="text-[11px] text-slate-400">{at.gameControl.kenoTotalWagered}</div>
                   <div className="text-lg font-black text-amber-400 tabular-nums">
                     {kenoAdminState.totalWagered.toFixed(0)} Br
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
-                  <div className="text-[11px] text-slate-400">የተከፈለ ሽልማት</div>
+                  <div className="text-[11px] text-slate-400">{at.gameControl.kenoTotalPaid}</div>
                   <div className="text-lg font-black text-emerald-400 tabular-nums">
                     {kenoAdminState.totalPaidOut.toFixed(0)} Br
                   </div>
@@ -2549,7 +2628,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer flex items-center gap-1.5"
                 >
                   {kenoAdminState.isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-                  <span>{kenoAdminState.isPaused ? 'ቀጥል (Resume)' : 'አቁም (Pause)'}</span>
+                  <span>{kenoAdminState.isPaused ? at.gameControl.resumeBtn : at.gameControl.pauseBtn}</span>
                 </button>
 
                 <button
@@ -2566,7 +2645,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-xs cursor-pointer flex items-center gap-1.5"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>አዲስ ዙር ጀምር (Reset)</span>
+                  <span>{at.gameControl.resetRoundBtn}</span>
                 </button>
 
                 {(['normal', 'fast', 'turbo'] as const).map((spd) => (
@@ -2608,21 +2687,21 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <div>
                   <h3 className="text-base sm:text-lg font-black text-purple-400 flex items-center gap-2">
                     <Headphones className="w-5 h-5" />
-                    <span>♠️ ራሚኖ — Private Rooms & የድምፅ ክትትል</span>
+                    <span>{at.gameControl.raminoTitle}</span>
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    በ Private Room ውስጥ የሚነገረውን ድምፅ በቀጥታ ማዳመጥ፣ ክፍሎችን መጀመር፣ መዝጋት ወይም Reset ማድረግ ይችላሉ።
+                    {at.gameControl.raminoDesc}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="px-3 py-1 rounded-full bg-purple-500/20 border border-purple-500/40 text-purple-300 text-xs font-black">
-                    🟢 {raminoOnlineCount} ተጫዋቾች በመስመር ላይ
+                    {at.gameControl.raminoOnline(raminoOnlineCount)}
                   </span>
                   <button
                     type="button"
                     onClick={fetchKenoAndRaminoAdminData}
                     className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
-                    title="Refresh Rooms"
+                    title={at.common.refresh}
                   >
                     <RefreshCw className="w-4 h-4" />
                   </button>
@@ -2631,7 +2710,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
               {raminoRoomsList.length === 0 ? (
                 <div className="p-6 rounded-xl border border-slate-800 bg-slate-950/50 text-center text-xs text-slate-400">
-                  በአሁኑ ጊዜ የተከፈተ Private Room የለም — ተጫዋቾች ሲከፍቱ እዚህ ይታያሉ።
+                  {at.gameControl.noRaminoRooms}
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -2647,14 +2726,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                               <span className="px-2 py-0.5 rounded bg-purple-600 text-white font-mono">
                                 {room.code}
                               </span>
-                              <span>መሪ፦ {room.hostName}</span>
+                              <span>{at.gameControl.hostLabel} {room.hostName}</span>
                               <span className="text-amber-400 text-xs font-bold">
                                 ({room.stake} Br)
                               </span>
                             </div>
                             <div className="text-xs text-slate-400 mt-1">
-                              ተጫዋቾች ({room.players.length}/{room.maxPlayers}):{' '}
-                              {room.players.map((p) => p.name).join(', ')} • 🔒 {room.voiceCount} E2EE Voice Active
+                              {at.gameControl.playersLabel} ({room.players.length}/{room.maxPlayers}):{' '}
+                              {room.players.map((p) => p.name).join(', ')} • 🔒 {room.voiceCount} E2EE
                             </div>
                           </div>
 
@@ -2665,14 +2744,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                                 : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                             }`}
                           >
-                            {room.status === 'started' ? 'PLAYING' : 'WAITING'}
+                            {room.status === 'started' ? at.gameControl.playingBadge : at.gameControl.waitingBadge}
                           </span>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 pt-1">
                           <span className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-black flex items-center gap-1.5">
                             <Lock className="w-3.5 h-3.5" />
-                            <span>🔒 E2EE Private Voice (የማይጠለፍ)</span>
+                            <span>{at.gameControl.e2eeVoiceBadge}</span>
                           </span>
 
                           <button
@@ -2688,7 +2767,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             }}
                             className="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer"
                           >
-                            Force Start
+                            {at.gameControl.forceStartBtn}
                           </button>
 
                           <button
@@ -2704,7 +2783,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             }}
                             className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer"
                           >
-                            Reset Room
+                            {at.gameControl.resetRoomBtn}
                           </button>
 
                           <button
@@ -2721,7 +2800,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             }}
                             className="px-3 py-2 rounded-xl bg-rose-600/80 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer"
                           >
-                            Close Room
+                            {at.gameControl.closeRoomBtn}
                           </button>
                         </div>
                       </div>
@@ -2734,7 +2813,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               {isSuperAdmin && (
                 <div className="pt-3 border-t border-purple-500/25 flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs text-slate-300 font-bold">
-                    📦 የራሚኖ ሙሉ ፋይል (ለሌላ Render / GitHub / VPS መጫኛ):
+                    {at.gameControl.raminoExportLabel}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <a
@@ -2743,7 +2822,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       className="px-3 py-1.5 rounded-xl bg-purple-500 hover:bg-purple-400 text-white text-xs font-black flex items-center gap-1.5 shadow"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>ሙሉ ፕሮጀክት ZIP (.zip)</span>
+                      <span>{at.gameControl.fullProjectZip}</span>
                     </a>
                     <a
                       href={buildApiUrl('/api/ramino/export/part1')}
@@ -2779,10 +2858,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-base sm:text-lg font-black text-amber-400">
-                  👑 የልዩ ቢንጎ መደብ፣ ደራሽ እና ደቂቃ መወሰኛ
+                  {at.gameControl.liyuTitle}
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  የመደብ መጠን (Stake)፣ ደራሽ (Prize) እና ጨዋታው የሚጀምርበትን ደቂቃ እዚህ በመጻፍ ይወስኑ።
+                  {at.gameControl.liyuDesc}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -2793,7 +2872,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />
-                    <span>የልዩ ቢንጎ ቦርድ ክፈት</span>
+                    <span>{at.gameControl.openLiyuBoard}</span>
                   </button>
                 )}
                 <button
@@ -2802,7 +2881,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
-                  <span>16 የጨዋታ ሕጎች እይ</span>
+                  <span>{at.gameControl.view16Rules}</span>
                 </button>
               </div>
             </div>
@@ -2816,29 +2895,29 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 (regWinners > 0 || regBalls >= 75 || regularRoom?.bingoClaimCountdown === 0);
               const statusBadge = regularRoom?.isPlaying
                 ? regularRoom.isPaused
-                  ? { label: `⏸️ ቆሟል (${regBalls}/75)`, cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' }
-                  : { label: `🟢 በመጫወት ላይ (${regBalls}/75)`, cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' }
+                  ? { label: at.gameControl.statusPaused(regBalls), cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' }
+                  : { label: at.gameControl.statusPlaying(regBalls), cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' }
                 : typeof regPre === 'number' && regPre > 0
-                ? { label: `⏱️ ቆጣሪ (${regPre}s)`, cls: 'bg-sky-500/20 text-sky-300 border-sky-500/40' }
+                ? { label: at.gameControl.statusCountdown(regPre), cls: 'bg-sky-500/20 text-sky-300 border-sky-500/40' }
                 : regFinished
-                ? { label: `🏁 ዙሩ አልቋል (${regWinners} አሸናፊ)`, cls: 'bg-rose-500/20 text-rose-300 border-rose-500/40' }
-                : { label: '⚪ ዝግጁ (አዲስ ዙር)', cls: 'bg-slate-800 text-slate-300 border-slate-700' };
+                ? { label: at.gameControl.statusEnded(regWinners), cls: 'bg-rose-500/20 text-rose-300 border-rose-500/40' }
+                : { label: at.gameControl.statusReady, cls: 'bg-slate-800 text-slate-300 border-slate-700' };
 
               return (
                 <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/60 border border-slate-800 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono-tabular font-black text-amber-300">
-                      ዙር #{regularRoom?.gameMatchId ?? '---'}
+                      {at.gameControl.roundLabel}{regularRoom?.gameMatchId ?? '---'}
                     </span>
                     <span className={`px-2.5 py-0.5 rounded-full border font-black text-[11px] ${statusBadge.cls}`}>
                       {statusBadge.label}
                     </span>
                     <span className="text-slate-400 font-bold">
-                      ካርቴላዎች፦ <strong className="text-white tabular-nums">{registeredCartelasCount}</strong>
+                      {at.gameControl.cartelasLabel} <strong className="text-white tabular-nums">{registeredCartelasCount}</strong>
                     </span>
                   </div>
                   <span className="text-slate-400 font-bold tabular-nums">
-                    መደብ {stakeAmount} Br • ደራሽ {prizeAmount} Br
+                    {at.gameControl.stakeWord} {stakeAmount} Br • {at.gameControl.derashWord} {prizeAmount} Br
                   </span>
                 </div>
               );
@@ -2874,7 +2953,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 {/* 1. የመደብ መጠን (Stake Amount) */}
                 <div>
                   <label className="block text-xs font-black text-emerald-400 mb-1">
-                    💵 የመደብ መጠን (Stake - ETB)፦
+                    {at.gameControl.stakeInputLabel}
                   </label>
                   <input
                     type="number"
@@ -2892,7 +2971,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 {/* 2. የደራሽ መጠን (Prize / Derash Amount) */}
                 <div>
                   <label className="block text-xs font-black text-amber-400 mb-1">
-                    🏆 የደራሽ መጠን (Prize - ETB)፦
+                    {at.gameControl.prizeInputLabel}
                   </label>
                   <input
                     type="number"
@@ -2910,7 +2989,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 {/* 3. የጨዋታ ደቂቃ (Game Countdown Minutes) */}
                 <div>
                   <label className="block text-xs font-black text-sky-400 mb-1">
-                    ⏱️ የጨዋታ ደቂቃ (Minutes)፦
+                    {at.gameControl.minutesInputLabel}
                   </label>
                   <input
                     type="number"
@@ -2928,14 +3007,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 {/* 4. የጨዋታ ሕግ (Bingo Pattern Dropdown) */}
                 <div>
                   <label className="block text-xs font-black text-purple-400 mb-1">
-                    🎲 የጨዋታ ሕግ ምረጥ (Select Rule)፦
+                    {at.gameControl.selectRuleLabel}
                   </label>
                   <select
                     value={patternInput}
                     onChange={(e) => {
                       const val = Number(e.target.value);
                       const pat = BINGO_PATTERNS.find((p) => p.id === val);
-                      handleApplyAdminPattern(val, String(val), pat?.titleAm || 'Pattern');
+                      handleApplyAdminPattern(val, String(val), getRuleTitleByLang(pat, activeLang) || 'Pattern');
                     }}
                     className={`w-full px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold border focus:outline-none focus:ring-2 focus:ring-purple-500 ${
                       isDark ? 'bg-[#14141d] border-slate-700 text-white' : 'bg-slate-50 border-slate-300'
@@ -2943,24 +3022,24 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   >
                     {BINGO_PATTERNS.map((pat) => (
                       <option key={pat.id} value={pat.id}>
-                        ሕግ #{pat.id} — {pat.titleAm}
+                        {at.gameControl.rulePrefix}{pat.id} — {getRuleTitleByLang(pat, activeLang)}
                       </option>
                     ))}
                   </select>
                 </div>
               </div>
 
-              {/* 5. የተዘረዘሩ 11 የቢንጎ ህጎችና አደራደር በአይነት (Lines, Squares, Rectangles, Big T/Z/H/L/U, Other patterns with Show more/ less) */}
+              {/* 5. Patterns & Rules */}
               <div className="space-y-2.5 pt-2 border-t border-slate-700/60">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-black text-purple-400 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-                    <span>በAdmin የሚመረጡ የቢንጎ ሕጎችና አደራደሮች (Patterns & Rules by Category)፦</span>
+                    <span>{at.gameControl.patternsSectionLabel}</span>
                   </span>
                   <div className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                    <span>የተመረጠው ሕግ፦</span>
+                    <span>{at.gameControl.selectedRuleLabel}</span>
                     <span className="px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-300 font-extrabold border border-purple-500/40">
-                      ሕግ #{patternInput} — {BINGO_PATTERNS.find((p) => p.id === patternInput)?.titleAm || 'የተመረጠ'}
+                      {at.gameControl.rulePrefix}{patternInput} — {getRuleTitleByLang(BINGO_PATTERNS.find((p) => p.id === patternInput), activeLang) || at.gameControl.selectedRuleLabel}
                     </span>
                   </div>
                 </div>
@@ -2993,7 +3072,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             onClick={() => togglePatternCategory(cat.id)}
                             className="text-[11px] font-bold text-amber-400 hover:text-amber-300 cursor-pointer flex items-center gap-0.5 select-none"
                           >
-                            <span>{isExpanded ? '(Show less)' : '(Show more)'}</span>
+                            <span>{isExpanded ? at.gameControl.showLess : at.gameControl.showMore}</span>
                             {isExpanded ? (
                               <ChevronUp className="w-3 h-3" />
                             ) : (
@@ -3033,7 +3112,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           </div>
                         ) : (
                           <div className="flex items-center gap-1 text-[11px] text-slate-400">
-                            <span>Codes:</span>
+                            <span>{at.gameControl.codesLabel}</span>
                             <span className="font-mono-tabular text-amber-300/80 font-bold">
                               {cat.patterns.map((p) => p.code).join(', ')}
                             </span>
@@ -3050,7 +3129,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   type="submit"
                   className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black cursor-pointer shadow-md"
                 >
-                  💾 መደብ፣ ደራሽ እና ደቂቃ አስቀምጥ (Save)
+                  {at.gameControl.saveRoundSettingsBtn}
                 </button>
 
                 <button
@@ -3079,7 +3158,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   }}
                   className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 text-xs sm:text-sm font-black cursor-pointer shadow-md"
                 >
-                  ⏱️ በፃፍኩት ደቂቃ ({regMinInput || 1} ደቂቃ) ቆጣሪ ጀምር
+                  {at.gameControl.startTimerBtn(regMinInput || '1')}
                 </button>
 
                 <button
@@ -3106,7 +3185,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white text-xs sm:text-sm font-black cursor-pointer shadow-md flex items-center gap-1.5"
                 >
                   <Play className="w-4 h-4" />
-                  <span>🚀 አዲስ ጨዋታ አሁን ጀምር</span>
+                  <span>{at.gameControl.startNewGameNowBtn}</span>
                 </button>
               </div>
             </form>
@@ -3123,7 +3202,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-base sm:text-lg font-black">
-                ⚡ Fast Bingo Live Rooms Monitor (10 / 20 / 50 / 100 Br)
+                {at.gameControl.fastRoomsTitle}
               </h3>
             </div>
 
@@ -3138,9 +3217,6 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 const roomCountdown = isSelected
                   ? null
                   : roomState?.preGameCountdown ?? null;
-                const roomBallsCount = isSelected
-                  ? registeredCartelasCount
-                  : lockedList.length;
                 const roomCalledBalls = isSelected
                   ? 0
                   : roomState?.calledBalls?.length || 0;
@@ -3148,10 +3224,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 const roomProfit = Number((lockedList.length * roomStake * 0.15).toFixed(0));
 
                 const statusLabel = roomPlaying
-                  ? 'PLAYING'
+                  ? at.gameControl.playingBadge
                   : roomCountdown !== null
-                  ? `STARTING (${roomCountdown}s)`
-                  : 'WAITING';
+                  ? at.gameControl.statusStarting(roomCountdown)
+                  : at.gameControl.waitingBadge;
 
                 return (
                   <div
@@ -3169,7 +3245,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   >
                     <div className="flex items-center justify-between mb-3">
                       <div className="text-base sm:text-lg font-black">
-                        Room {roomStake} Br
+                        {at.overview.roomWord} {roomStake} Br
                       </div>
                       <span
                         className={`px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider ${
@@ -3186,25 +3262,25 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
                     <div className="space-y-1.5 text-xs sm:text-sm">
                       <div className="flex items-center justify-between">
-                        <span className="text-slate-400">Players / Cards:</span>
+                        <span className="text-slate-400">{at.gameControl.playersCardsLabel}</span>
                         <span className="font-bold font-mono-tabular">
                           {lockedList.length || (isSelected ? registeredCartelasCount : 0)}
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-slate-400">Prize Pool (Pot):</span>
+                        <span className="text-slate-400">{at.gameControl.prizePoolLabel}</span>
                         <span className="font-bold font-mono-tabular text-emerald-400">
                           {roomPot} Br
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-slate-400">System Profit:</span>
+                        <span className="text-slate-400">{at.gameControl.systemProfitLabel}</span>
                         <span className="font-bold font-mono-tabular text-indigo-400">
                           {roomProfit} Br
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-slate-400">Balls Drawn:</span>
+                        <span className="text-slate-400">{at.gameControl.ballsDrawnLabel}</span>
                         <span className="font-bold font-mono-tabular">
                           {roomCalledBalls} / 75
                         </span>
@@ -3228,7 +3304,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         }}
                         className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer"
                       >
-                        ⚡ 15s ቆጣሪ
+                        {at.gameControl.countdown15sBtn}
                       </button>
 
                       <button
@@ -3249,7 +3325,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         }}
                         className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer"
                       >
-                        Play / Pause
+                        {at.gameControl.playPauseBtn}
                       </button>
 
                       <button
@@ -3270,7 +3346,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         }}
                         className="px-3 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-600 text-white font-bold text-xs cursor-pointer"
                       >
-                        Reset Room
+                        {at.gameControl.resetRoomBtn}
                       </button>
                     </div>
                   </div>
@@ -3290,8 +3366,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           >
             <h4 className="text-sm font-black text-indigo-400">
               {selectedAdminGame === 'regular'
-                ? 'የልዩ ቢንጎ ኳስ ፍጥነት እና ካርቴላ ማገጃ (Liyu Bingo)'
-                : `የኳስ ፍጥነት እና ካርቴላ ማገጃ (Room ${activeStakeTier} Br)`}
+                ? at.gameControl.speedBlockerLiyu
+                : at.gameControl.speedBlockerFast(activeStakeTier)}
             </h4>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -3319,7 +3395,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
                 >
                   {!isPlaying || isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-                  <span>{!isPlaying || isPaused ? 'Play' : 'Pause'}</span>
+                  <span>{!isPlaying || isPaused ? at.gameControl.playBtn : at.gameControl.pauseBtn}</span>
                 </button>
                 <button
                   type="button"
@@ -3327,7 +3403,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   className="px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
                 >
                   <SkipForward className="w-3.5 h-3.5" />
-                  <span>Next Ball</span>
+                  <span>{at.gameControl.nextBallBtn}</span>
                 </button>
                 <button
                   type="button"
@@ -3335,7 +3411,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   className="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Restart</span>
+                  <span>{at.gameControl.restartBtn}</span>
                 </button>
               </div>
             </div>
@@ -3358,7 +3434,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 min={1}
                 value={cartelaToBlock}
                 onChange={(e) => setCartelaToBlock(e.target.value)}
-                placeholder={selectedAdminGame === 'fast' ? 'የካርቴላ ቁጥር (1 - 500)' : 'የካርቴላ ቁጥር'}
+                placeholder={selectedAdminGame === 'fast' ? at.gameControl.cartelaPlaceholderFast : at.gameControl.cartelaPlaceholderReg}
                 className={`flex-1 px-3.5 py-2 rounded-xl text-xs font-mono-tabular border ${
                   isDark ? 'bg-[#14141d] border-slate-800 text-white' : 'bg-slate-50 border-slate-300'
                 }`}
@@ -3367,7 +3443,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 type="submit"
                 className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold cursor-pointer"
               >
-                ካርቴላ አግድ (Block)
+                {at.gameControl.blockCartelaBtn}
               </button>
             </form>
 
@@ -3397,7 +3473,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               className="pt-3 border-t border-slate-800/70 space-y-2"
             >
               <label className="block text-xs font-black text-amber-400">
-                📢 በጨዋታ ቦርዱ (Show More) ላይ ለተጫዋቾች የሚታይ መልእክት ፃፍ፦
+                {at.gameControl.boardMsgLabel}
               </label>
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
@@ -3407,7 +3483,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     setIsBoardInfoDirty(true);
                     setBoardInfoMessage(e.target.value);
                   }}
-                  placeholder="ለምሳሌ፦ እንኳን ደህና መጡ! ዛሬ ልዩ ቦነስ አለ..."
+                  placeholder={at.gameControl.boardMsgPlaceholder}
                   className={`flex-1 px-3.5 py-2 rounded-xl text-xs font-bold border ${
                     isDark ? 'bg-[#14141d] border-slate-800 text-white' : 'bg-slate-50 border-slate-300'
                   }`}
@@ -3417,7 +3493,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     type="submit"
                     className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black cursor-pointer whitespace-nowrap"
                   >
-                    መልእክት ለጥፍ
+                    {at.gameControl.postBoardMsgBtn}
                   </button>
                   <button
                     type="button"
@@ -3435,7 +3511,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     }}
                     className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer"
                   >
-                    አጥፋ
+                    {at.gameControl.clearBtn}
                   </button>
                 </div>
               </div>
@@ -3443,7 +3519,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 ? regularRoom?.adminRoomMessage
                 : allFastRoomsByStake[activeStakeTier]?.adminRoomMessage) && (
                 <div className="text-[11px] font-bold text-emerald-400">
-                  ✅ አሁን በ Show More ላይ የሚታይ መልእክት፦{' '}
+                  {at.gameControl.activeBoardMsgPrefix}{' '}
                   {selectedAdminGame === 'regular'
                     ? regularRoom?.adminRoomMessage
                     : allFastRoomsByStake[activeStakeTier]?.adminRoomMessage}
@@ -3472,7 +3548,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               className="pt-3 border-t border-slate-800/70 space-y-2"
             >
               <label className="block text-xs font-black text-emerald-400">
-                🎁 ከ 20 ካርቴላ በላይ ለሚይዙ ተጫዋቾች የሚሰጥ ነፃ ቦነስ ካርቴላ ብዛት (0 – 30)፦
+                {at.gameControl.over20BonusLabel}
               </label>
               <div className="flex items-center gap-2">
                 <input
@@ -3490,27 +3566,27 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   type="submit"
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer whitespace-nowrap"
                 >
-                  ቦነስ ካርቴላ ብዛት ወስን
+                  {at.gameControl.setOver20BonusBtn}
                 </button>
               </div>
             </form>
             )}
 
-            {/* Admin Manual Bingo Approval (የአድሚን ቢንጎ ማረጋገጫና ሽልማት አጽድቅ) */}
+            {/* Admin Manual Bingo Approval */}
             <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2.5">
               <div className="flex items-center gap-2">
                 <Trophy className="w-4 h-4 text-amber-400" />
                 <h4 className="text-xs sm:text-sm font-black text-amber-300">
-                  የአድሚን ቢንጎ ማረጋገጫና ሽልማት ማጽደቂያ (Admin Bingo Approval)
+                  {at.gameControl.manualApprovalTitle}
                 </h4>
               </div>
               <p className="text-[11px] sm:text-xs text-slate-300 font-semibold leading-relaxed">
-                ተጫዋች የተሟላ ቢንጎ ሰርቶ ወይም ውስብስብ በሆነ ቅጥ ላይ ቢንጎ ካለ፣ የካርቴላውን ቁጥር አስገብተው በቀጥታ አሸናፊ እንዲሆንና ሽልማቱ እንዲከፈለው ማጽደቅ ይችላሉ፦
+                {at.gameControl.manualApprovalDesc}
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="number"
-                  placeholder="የካርቴላ ቁጥር (ምሳሌ 12)..."
+                  placeholder={at.gameControl.cartelaNumPlaceholder}
                   value={manualWinnerCartelaIdInput}
                   onChange={(e) => setManualWinnerCartelaIdInput(e.target.value)}
                   className="px-3 py-2 rounded-xl text-xs sm:text-sm font-mono-tabular font-bold border bg-slate-900 border-slate-700 text-white w-48"
@@ -3527,22 +3603,22 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-black text-xs hover:from-amber-400 hover:to-yellow-300 cursor-pointer shadow-md flex items-center gap-1.5"
                 >
                   <Trophy className="w-4 h-4 fill-slate-950" />
-                  <span>🏆 ቢንጎ አጽድቅና ሸልም</span>
+                  <span>{at.gameControl.approveWinBtn}</span>
                 </button>
               </div>
             </div>
 
-            {/* Pending Admin Bingo Claims (የተሟሉ ቢንጎዎች ማረጋገጫ) as requested */}
+            {/* Pending Admin Bingo Claims */}
             {pendingVerificationCartelas.length > 0 && (
               <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/40 space-y-3 animate-pulse">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
                     <h4 className="text-xs sm:text-sm font-black text-emerald-300">
-                      📋 በአድሚን ማረጋገጫ ላይ ያሉ ቢንጎዎች ({pendingVerificationCartelas.length})
+                      {at.gameControl.pendingClaimsTitle(pendingVerificationCartelas.length)}
                     </h4>
                   </div>
-                  <span className="text-[11px] font-bold text-slate-400">እባክዎ አረጋግጠው ያጽድቁ</span>
+                  <span className="text-[11px] font-bold text-slate-400">{at.gameControl.pendingClaimsHint}</span>
                 </div>
 
                 <div className="space-y-2">
@@ -3554,10 +3630,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-black text-emerald-400 font-mono-tabular">
-                            ካርቴላ #{item.cartelaId}
+                            {at.overview.cartelaWord}{item.cartelaId}
                           </span>
                           <span className="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 text-[10px] font-extrabold">
-                            ቅጡ ተሟልቷል
+                            {at.gameControl.patternCompleteBadge}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-300 font-medium">
@@ -3578,7 +3654,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer shadow-md flex items-center gap-1.5"
                         >
                           <Trophy className="w-3.5 h-3.5" />
-                          <span>✅ አጽድቅና ሸልም</span>
+                          <span>{at.gameControl.approveAndAwardBtn}</span>
                         </button>
                         {onRejectPendingClaim && (
                           <button
@@ -3586,7 +3662,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             onClick={() => onRejectPendingClaim(item.cartelaId)}
                             className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-900/50 text-rose-300 font-bold text-xs cursor-pointer"
                           >
-                            ውድቅ አድርግ
+                            {at.common.reject}
                           </button>
                         )}
                       </div>
@@ -3598,7 +3674,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
             {blockedCartelaIds.length > 0 && (
               <div className="space-y-2">
-                <div className="text-xs font-bold text-rose-400">የታገዱ ካርቴላዎች ({blockedCartelaIds.length})፦</div>
+                <div className="text-xs font-bold text-rose-400">{at.gameControl.blockedCartelasTitle(blockedCartelaIds.length)}</div>
                 <div className="flex flex-wrap gap-2">
                   {blockedCartelaIds.map((id) => (
                     <span
@@ -3610,7 +3686,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         type="button"
                         onClick={() => onUnblockCartelaId(id)}
                         className="hover:text-emerald-400 cursor-pointer p-0.5"
-                        title="ከእገዳ ነፃ አውጣ"
+                        title={at.gameControl.unblockTitle}
                       >
                         <Unlock className="w-3.5 h-3.5" />
                       </button>
@@ -3618,10 +3694,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         type="button"
                         onClick={() => onManualApproveWinner?.(id)}
                         className="px-2 py-0.5 rounded-lg bg-emerald-500 text-slate-950 text-[10px] font-black hover:bg-emerald-400 cursor-pointer flex items-center gap-1"
-                        title="ይህንን ካርቴላ አሸናፊ አድርገህ አጽድቅ (Approve as Winner)"
+                        title={at.gameControl.approveWinBtn}
                       >
                         <Trophy className="w-3 h-3" />
-                        <span>አጽድቅ</span>
+                        <span>{at.gameControl.approveShort}</span>
                       </button>
                     </span>
                   ))}
@@ -3653,7 +3729,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <div>
                 <div className="text-sm sm:text-base font-black flex items-center gap-2">
                   <Megaphone className={`w-4 h-4 ${homeAdsEnabled ? 'text-emerald-400' : 'text-rose-400'}`} />
-                  <span>የፊት ገጽ ማስታወቂያ (Front Home Page Ads)</span>
+                  <span>{at.banners.frontAdsTitle}</span>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
                       homeAdsEnabled
@@ -3661,13 +3737,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
                     }`}
                   >
-                    {homeAdsEnabled ? 'ON • ይታያል' : 'OFF • ጠፍቷል'}
+                    {homeAdsEnabled ? `ON • ${at.gameControl.visibleBadge}` : `OFF • ${at.gameControl.hiddenBadge}`}
                   </span>
                 </div>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  {homeAdsEnabled
-                    ? 'አሁን እፊት (Home Page ላይ) ያለው የማስታወቂያ ባነር ለተጫዋቾች ይታያል። ለማጥፋት OFF የሚለውን ይጫኑ።'
-                    : 'አሁን እፊት (Home Page ላይ) ያለው ማስታወቂያ ሙሉ በሙሉ ጠፍቷል (ተደብቋል)።'}
+                  {homeAdsEnabled ? at.banners.frontAdsOnDesc : at.banners.frontAdsOffDesc}
                 </p>
               </div>
               <button
@@ -3687,7 +3761,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
                 }`}
               >
-                {homeAdsEnabled ? '🚫 Ads OFF አድርግ (ደብቅ)' : '👁️ Ads ON አድርግ (አሳይ)'}
+                {homeAdsEnabled ? at.banners.turnAdsOffBtn : at.banners.turnAdsOnBtn}
               </button>
             </div>
           )}
@@ -3703,10 +3777,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <div>
                 <h3 className="text-base sm:text-lg font-black text-amber-400 flex items-center gap-2">
                   <Megaphone className="w-5 h-5" />
-                  <span>Hero Banners &amp; Ads (የ Home Page ማስታወቂያዎች እና ምስሎች)</span>
+                  <span>{at.banners.creatorTitle}</span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  በ Home Page ላይ የሚታዩትን Hero Banners &amp; Ads ጽሑፍ ይፃፉ፣ ምስል ከስልክዎ/ኮምፒውተርዎ ይምረጡ ወይም የምስል ሊንክ ያስገቡ።
+                  {at.banners.creatorSub}
                 </p>
               </div>
               {editingBannerId && (
@@ -3725,7 +3799,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 }}
                   className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer"
                 >
-                  ✕ ማስተካከያውን ተው (Cancel Edit)
+                  {at.banners.cancelEditBtn}
                 </button>
               )}
             </div>
@@ -3792,13 +3866,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 {/* 1. Badge Text */}
                 <div>
                   <label className="block text-xs font-black text-amber-400 mb-1">
-                    🏷️ የላይኛው አጭር መለያ (Badge Text)፦
+                    {at.banners.badgeLabel}
                   </label>
                   <input
                     type="text"
                     value={bannerBadge}
                     onChange={(e) => setBannerBadge(e.target.value)}
-                    placeholder="ለምሳሌ፦ SUN GAMES ልዩ ማስታወቂያ"
+                    placeholder={at.banners.badgePlaceholder}
                     className={`w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold border focus:outline-none focus:ring-2 focus:ring-amber-500 ${
                       isDark ? 'bg-[#14141d] border-slate-700 text-white' : 'bg-slate-50 border-slate-300'
                     }`}
@@ -3808,7 +3882,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 {/* 2. Accent Color */}
                 <div>
                   <label className="block text-xs font-black text-sky-400 mb-1">
-                    🎨 የካርዱ ቀለም (Banner Theme Color)፦
+                    {at.banners.colorLabel}
                   </label>
                   <select
                     value={bannerColor}
@@ -3819,17 +3893,17 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       isDark ? 'bg-[#14141d] border-slate-700 text-white' : 'bg-slate-50 border-slate-300'
                     }`}
                   >
-                    <option value="emerald">አረንጓዴ (Emerald Green)</option>
-                    <option value="blue">ሰማያዊ (Royal Blue)</option>
-                    <option value="amber">ወርቃማ (Amber Gold)</option>
-                    <option value="rose">ቀይ / ሮዝ (Rose Red)</option>
+                    <option value="emerald">{at.banners.colorEmerald}</option>
+                    <option value="blue">{at.banners.colorBlue}</option>
+                    <option value="amber">{at.banners.colorAmber}</option>
+                    <option value="rose">{at.banners.colorRose}</option>
                   </select>
                 </div>
 
                 {/* Target Game Link */}
                 <div>
                   <label className="block text-xs font-black text-cyan-400 mb-1">
-                    🎮 ማስታወቂያው ሲነካ የሚከፍተው ጨዋታ (Target Game)፦
+                    {at.banners.targetGameLabel}
                   </label>
                   <select
                     value={bannerTargetGame}
@@ -3842,24 +3916,24 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       isDark ? 'bg-[#14141d] border-slate-700 text-white' : 'bg-slate-50 border-slate-300'
                     }`}
                   >
-                    <option value="fast">Fast Bingo</option>
-                    <option value="regular">ልዩ ቢንጎ</option>
-                    <option value="keno">Fast Keno</option>
-                    <option value="ramino">ራሚኖ</option>
-                    <option value="none">ማስታወቂያ ብቻ (No Redirect)</option>
+                    <option value="fast">{at.overview.gameFast}</option>
+                    <option value="regular">{at.overview.gameRegular}</option>
+                    <option value="keno">{at.overview.gameKeno}</option>
+                    <option value="ramino">{at.overview.gameRamino}</option>
+                    <option value="none">{at.banners.targetNone}</option>
                   </select>
                 </div>
 
                 {/* Button CTA Text */}
                 <div>
                   <label className="block text-xs font-black text-pink-400 mb-1">
-                    🔘 የአዝራር ጽሑፍ (Button Text)፦
+                    {at.banners.ctaLabel}
                   </label>
                   <input
                     type="text"
                     value={bannerCtaText}
                     onChange={(e) => setBannerCtaText(e.target.value)}
-                    placeholder="ለምሳሌ፦ አሁን ይጫወቱ →"
+                    placeholder={at.banners.ctaPlaceholder}
                     className={`w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold border focus:outline-none ${
                       isDark ? 'bg-[#14141d] border-slate-700 text-white' : 'bg-slate-50 border-slate-300'
                     }`}
@@ -3870,13 +3944,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               {/* 3. Main Title */}
               <div>
                 <label className="block text-xs font-black text-emerald-400 mb-1">
-                  ✍️ ዋና ርዕስ (Banner Title)፦
+                  {at.banners.titleLabel}
                 </label>
                 <input
                   type="text"
                   value={bannerTitle}
                   onChange={(e) => setBannerTitle(e.target.value)}
-                  placeholder="ለምሳሌ፦ ሁልጊዜ ጨዋታ! በ Sun Bingo እስከ 50,000 ብር ያሸንፉ!"
+                  placeholder={at.banners.titlePlaceholder}
                   className={`w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold border focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
                     isDark ? 'bg-[#14141d] border-slate-700 text-white' : 'bg-slate-50 border-slate-300'
                   }`}
@@ -3886,13 +3960,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               {/* 4. Subtitle / Description */}
               <div>
                 <label className="block text-xs font-black text-purple-400 mb-1">
-                  📝 ዝርዝር መግለጫ ጽሑፍ (Subtitle / Ad Copy)፦
+                  {at.banners.subtitleLabel}
                 </label>
                 <textarea
                   rows={2}
                   value={bannerSubtitle}
                   onChange={(e) => setBannerSubtitle(e.target.value)}
-                  placeholder="ለምሳሌ፦ ከ 20 በላይ ካርቴላ ለሚይዙ ነፃ ካርቴላ ቦነስ ይሰጣል!"
+                  placeholder={at.banners.subtitlePlaceholder}
                   className={`w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border focus:outline-none focus:ring-2 focus:ring-purple-500 ${
                     isDark ? 'bg-[#14141d] border-slate-700 text-white' : 'bg-slate-50 border-slate-300'
                   }`}
@@ -3902,14 +3976,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               {/* 5. Image Upload or Image URL */}
               <div className="space-y-2">
                 <label className="block text-xs font-black text-amber-300">
-                  🖼️ የማስታወቂያ ምስል (ከስልክ/ኮምፒውተር ምስል ይምረጡ ወይም የምስል Link ያስገቡ)፦
+                  {at.banners.imageLabel}
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="text"
                     value={bannerImageUrl}
                     onChange={(e) => setBannerImageUrl(e.target.value)}
-                    placeholder="የምስል URL (https://...) ወይም ከጎን 'ምስል ምረጥ' የሚለውን ይጫኑ"
+                    placeholder={at.banners.imageUrlPlaceholder}
                     className={`flex-1 px-3.5 py-2.5 rounded-xl text-xs font-mono-tabular border focus:outline-none ${
                       isDark ? 'bg-[#14141d] border-slate-700 text-white' : 'bg-slate-50 border-slate-300'
                     }`}
@@ -3917,7 +3991,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
                   <label className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-md">
                     <ImageIcon className="w-4 h-4" />
-                    <span>ምስል ከስልክ/ኮምፒውተር ምረጥ</span>
+                    <span>{at.banners.chooseImageBtn}</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -3973,7 +4047,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       onClick={() => setBannerImageUrl('')}
                       className="px-3 py-2.5 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white text-xs font-bold cursor-pointer shrink-0"
                     >
-                      ምስል አጥፋ
+                      {at.banners.removeImageBtn}
                     </button>
                   )}
                 </div>
@@ -3997,7 +4071,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 }`}
               >
                 <summary className="text-xs font-black text-cyan-400 cursor-pointer select-none">
-                  🌐 በሌሎች ቋንቋዎች (EN / TI / OM) ትርጉም አማራጭ — ባዶ ከተዉት በራሱ ይተረጎማል
+                  {at.banners.translationsSummary}
                 </summary>
                 <div className="mt-3 space-y-3">
                   {(
@@ -4087,8 +4161,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <Plus className="w-4 h-4 stroke-[3]" />
                 <span>
                   {editingBannerId
-                    ? '💾 የተስተካከለውን ማስታወቂያ አስቀምጥ (Update Banner)'
-                    : '📢 አዲስ Hero Banner / ማስታወቂያ ለጥፍ (Add to Home Page)'}
+                    ? at.banners.updateBannerBtn
+                    : at.banners.addBannerBtn}
                 </span>
               </button>
             </form>
@@ -4103,12 +4177,12 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             }`}
           >
             <h4 className="text-sm sm:text-base font-black">
-              በ Home Page ላይ ያሉ ማስታወቂያዎች ({heroBanners.length})
+              {at.banners.existingTitle(heroBanners.length)}
             </h4>
 
             {heroBanners.length === 0 ? (
               <div className="py-6 text-center text-xs text-slate-400">
-                ምንም የ Home Page ማስታወቂያ የለም። ከላይ ባለው ቅጽ አዲስ ማስታወቂያ ይጨምሩ።
+                {at.banners.noBanners}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -4151,7 +4225,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                                 : 'bg-slate-700 text-slate-300'
                             }`}
                           >
-                            {b.isActive ? 'Active (ይታያል)' : 'Hidden (ተደብቋል)'}
+                            {b.isActive ? at.banners.activeLabel : at.banners.hiddenLabel}
                           </button>
                         )}
                         <button
@@ -4173,7 +4247,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
-                          <span>አስተካክል (Edit)</span>
+                          <span>{at.common.edit}</span>
                         </button>
                         {onRemoveHeroBanner && (
                           <button
@@ -4185,7 +4259,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             className="px-3 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                            <span>አጥፋ (Delete)</span>
+                            <span>{at.common.delete}</span>
                           </button>
                         )}
                       </div>
@@ -4207,10 +4281,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/40 text-xs space-y-1">
               <div className="font-black text-emerald-300 flex items-center gap-2">
                 <Landmark className="w-4 h-4" />
-                <span>🏦 የእርስዎ የኤጀንት የባንክ አካውንት (Agent Bank Accounts)</span>
+                <span>{at.banks.agentNoticeTitle}</span>
               </div>
               <p className="text-slate-300 leading-relaxed">
-                እዚህ የራስዎን ባንክ ወይም ቴሌብር አካውንት መጨመር፣ ማስተካከል እና መደበቅ ይችላሉ፤ ተጫዋቾች በ Wallet (Deposit) ላይ ይመርጡታል። የዋና አድሚን እና የሌሎች ኤጀንቶች አካውንቶች በሴኪዩሪቲ የተቆለፉ ናቸው።
+                {at.banks.agentNoticeDesc}
               </p>
             </div>
           )}
@@ -4311,14 +4385,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   <Landmark className="w-5 h-5 text-emerald-400" />
                   <span>
                     {editingBankId
-                      ? 'ባንክ ማስተካከያ (Edit Bank Account)'
+                      ? at.banks.editTitle
                       : isAgent
-                      ? 'የራስዎን ባንክ መጨመሪያ (Add My Bank Account)'
-                      : 'አዲስ ባንክ መጨመሪያ (Add Bank Account)'}
+                      ? at.banks.addOwnTitle
+                      : at.banks.addTitle}
                   </span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  እዚህ የሚጨምሩት ወይም የሚያስተካክሉት ባንክ በተጫዋቾች Wallet (Deposit & Withdraw) ላይ ወዲያውኑ ይታያል።
+                  {at.banks.subtitle}
                 </p>
               </div>
               {editingBankId && (
@@ -4333,7 +4407,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   }}
                   className="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer"
                 >
-                  Cancel Edit
+                  {at.common.cancel}
                 </button>
               )}
             </div>
@@ -4341,13 +4415,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <label className="block text-xs font-bold text-slate-400 mb-1">
-                  የባንክ አጭር ስም (Short Name — ምሳሌ: CBE, Telebirr, Awash, Dashen)፦
+                  {at.banks.shortNameLabel}
                 </label>
                 <input
                   type="text"
                   value={bankShortNameInput}
                   onChange={(e) => setBankShortNameInput(e.target.value)}
-                  placeholder="ምሳሌ: Awash ወይም CBE Birr..."
+                  placeholder={at.banks.shortNamePlaceholder}
                   className={`w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold border ${
                     isDark
                       ? 'bg-[#14141d] border-slate-700 text-white'
@@ -4358,13 +4432,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-slate-400 mb-1">
-                  ሙሉ የባንክ ስም (Full Bank Name)፦
+                  {at.banks.fullNameLabel}
                 </label>
                 <input
                   type="text"
                   value={bankFullNameInput}
                   onChange={(e) => setBankFullNameInput(e.target.value)}
-                  placeholder="ምሳሌ: Awash Bank (አዋሽ ባንክ)..."
+                  placeholder={at.banks.fullNamePlaceholder}
                   className={`w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold border ${
                     isDark
                       ? 'bg-[#14141d] border-slate-700 text-white'
@@ -4375,13 +4449,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-emerald-400 mb-1">
-                  የሂሳብ ቁጥር / ስልክ ቁጥር (Account / Phone Number)፦
+                  {at.banks.accountNumLabel}
                 </label>
                 <input
                   type="text"
                   value={bankAccountNumInput}
                   onChange={(e) => setBankAccountNumInput(e.target.value)}
-                  placeholder="ምሳሌ: 1000112964936 ወይም 0942742684"
+                  placeholder={at.banks.accountNumPlaceholder}
                   className={`w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-mono-tabular font-black border ${
                     isDark
                       ? 'bg-[#14141d] border-emerald-500/40 text-emerald-300'
@@ -4392,13 +4466,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-amber-400 mb-1">
-                  የሂሳብ ባለቤት ስም (Account Holder Name)፦
+                  {at.banks.holderLabel}
                 </label>
                 <input
                   type="text"
                   value={bankHolderNameInput}
                   onChange={(e) => setBankHolderNameInput(e.target.value)}
-                  placeholder="ምሳሌ: Ezana Gebrehiwot..."
+                  placeholder={at.banks.holderPlaceholder}
                   className={`w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold border ${
                     isDark
                       ? 'bg-[#14141d] border-amber-500/40 text-amber-300'
@@ -4410,7 +4484,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-slate-400 mb-1.5">
-                የባንክ መለያ ቀለም (Badge Color)፦
+                {at.banks.badgeColorLabel}
               </label>
               <div className="flex flex-wrap gap-2">
                 {[
@@ -4441,8 +4515,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <Plus className="w-4 h-4" />
               <span>
                 {editingBankId
-                  ? 'የባንክ ለውጦችን አስቀምጥ (Save Bank Changes)'
-                  : '+ አዲስ ባንክ ጨምር (Add Bank to Wallet)'}
+                  ? at.banks.saveBankBtn
+                  : at.banks.addBankBtn}
               </span>
             </button>
           </form>
@@ -4456,7 +4530,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             }`}
           >
             <h4 className="text-sm sm:text-base font-black">
-              Active & Hidden Payment Banks ({bankAccounts.filter((b) => b.isActive !== false).length} Active / {bankAccounts.length} Total)
+              {at.banks.listTitle(bankAccounts.filter((b) => b.isActive !== false).length, bankAccounts.length)}
             </h4>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -4486,11 +4560,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         </span>
                         {b.ownerAgentId ? (
                           <span className="px-2 py-0.5 rounded-md bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 text-[10px] font-black">
-                            👤 የኤጀንት ({b.ownerAgentName || 'Agent'})
+                            {at.banks.agentOwnerBadge(b.ownerAgentName || 'Agent')}
                           </span>
                         ) : (
                           <span className="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-bold">
-                            🏦 ዋና አድሚን
+                            {at.banks.superAdminOwnerBadge}
                           </span>
                         )}
                       </div>
@@ -4501,7 +4575,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             : 'bg-rose-500/20 text-rose-400'
                         }`}
                       >
-                        {bankEnabled ? '🟢 ይታያል (Active)' : '🔴 ተደብቋል (Hidden)'}
+                        {bankEnabled ? at.banks.bankActiveBadge : at.banks.bankHiddenBadge}
                       </span>
                     </div>
                     <div className="text-xs font-bold text-slate-400 truncate">
@@ -4511,7 +4585,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       {b.accountNumber}
                     </div>
                     <div className="text-xs font-bold text-slate-300">
-                      Holder: <span className="underline">{b.accountHolder}</span>
+                      {at.banks.holderPrefix} <span className="underline">{b.accountHolder}</span>
                     </div>
                   </div>
 
@@ -4549,7 +4623,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             : 'bg-emerald-500 border-emerald-400 text-slate-950 hover:bg-emerald-400'
                         }`}
                       >
-                        {bankEnabled ? '🙈 ደብቅ (Hide)' : '👁️ አሳይ (Show)'}
+                        {bankEnabled ? at.common.hide : at.common.show}
                       </button>
                       <button
                         type="button"
@@ -4564,7 +4638,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         className="flex-1 py-2 rounded-xl bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 hover:bg-indigo-600 hover:text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
-                        <span>Edit</span>
+                        <span>{at.common.edit}</span>
                       </button>
                       {(isSuperAdmin ? bankAccounts.length > 1 : true) && (
                         <button
@@ -4586,13 +4660,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           className="px-3 py-2 rounded-xl bg-rose-600/20 border border-rose-500/40 text-rose-400 hover:bg-rose-600 hover:text-white text-xs font-black flex items-center justify-center gap-1 cursor-pointer transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                          <span>Delete</span>
+                          <span>{at.common.delete}</span>
                         </button>
                       )}
                     </div>
                   ) : (
                     <div className="pt-2 border-t border-slate-800/60 flex items-center justify-between text-[11px] text-slate-400 font-bold">
-                      <span>🔒 በዋና አድሚን የተቆለፈ (Protected — Read Only)</span>
+                      <span>{at.banks.lockedReadOnly}</span>
                     </div>
                   )}
                 </div>
@@ -4617,7 +4691,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base sm:text-lg font-black">
-                User Management ({filteredUsers.length})
+                {at.users.title(filteredUsers.length)}
               </h3>
             </div>
 
@@ -4627,7 +4701,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 type="text"
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
-                placeholder="Search by name, phone, or ID..."
+                placeholder={at.users.searchPlaceholder}
                 className={`w-full px-4 py-3 rounded-xl text-xs sm:text-sm border focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
                   isDark
                     ? 'bg-[#14141d] border-slate-800 text-white placeholder-slate-500'
@@ -4644,9 +4718,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             >
               <div className="text-xs font-extrabold flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span>አሁን Online ያሉ፦ {onlineNowUsers.length} ተጫዋቾች</span>
+                <span>{at.users.onlineNowCount(onlineNowUsers.length)}</span>
                 <span className="text-slate-400 font-normal">
-                  (በቅርቡ የገቡ፦ {mergedOnlineUsers.length})
+                  ({at.users.recentSeenCount(mergedOnlineUsers.length)})
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
@@ -4659,7 +4733,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
                   }`}
                 >
-                  {userFilterMode === 'online' ? 'ሁሉንም አሳይ' : `🟢 Online ያሉ ብቻ (${onlineNowUsers.length})`}
+                  {userFilterMode === 'online' ? at.users.showAllBtn : at.users.onlineOnlyBtn(onlineNowUsers.length)}
                 </button>
               </div>
             </div>
@@ -4676,13 +4750,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   : 'bg-slate-50 border-slate-300 text-slate-900'
               }`}
             >
-              <option value="all">All Users ({users.length})</option>
-              <option value="online">🟢 Online Now ({onlineNowUsers.length})</option>
+              <option value="all">{at.users.filterAll(users.length)}</option>
+              <option value="online">{at.users.filterOnline(onlineNowUsers.length)}</option>
               <option value="with_balance">
-                Users with Balance ({users.filter((u) => u.balance > 0).length})
+                {at.users.filterWithBalance(users.filter((u) => u.balance > 0).length)}
               </option>
               <option value="blocked">
-                Blocked Users ({users.filter((u) => u.isBlocked).length})
+                {at.users.filterBlocked(users.filter((u) => u.isBlocked).length)}
               </option>
             </select>
 
@@ -4728,7 +4802,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 type="text"
                 value={newUserName}
                 onChange={(e) => setNewUserName(e.target.value)}
-                placeholder="ስም (Name)"
+                placeholder={at.users.namePlaceholder}
                 className={`px-3 py-2 rounded-xl text-xs border ${
                   isDark ? 'bg-[#14141d] border-slate-800 text-white' : 'bg-slate-50 border-slate-300'
                 }`}
@@ -4737,7 +4811,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 type="tel"
                 value={newUserPhone}
                 onChange={(e) => setNewUserPhone(e.target.value)}
-                placeholder="ስልክ (09...)"
+                placeholder={at.users.phonePlaceholder}
                 className={`px-3 py-2 rounded-xl text-xs font-mono-tabular border ${
                   isDark ? 'bg-[#14141d] border-slate-800 text-white' : 'bg-slate-50 border-slate-300'
                 }`}
@@ -4746,7 +4820,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 type="number"
                 value={newUserBal}
                 onChange={(e) => setNewUserBal(e.target.value)}
-                placeholder="መነሻ ብር"
+                placeholder={at.users.startBalPlaceholder}
                 className={`px-3 py-2 rounded-xl text-xs font-mono-tabular border ${
                   isDark ? 'bg-[#14141d] border-slate-800 text-white' : 'bg-slate-50 border-slate-300'
                 }`}
@@ -4755,7 +4829,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 type="submit"
                 className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold cursor-pointer"
               >
-                + አዲስ ተጫዋች ጨምር
+                {at.users.addUserBtn}
               </button>
             </form>
 
@@ -4781,8 +4855,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             }`}
                           >
                             {pres.isOnline
-                              ? `🟢 Online (${formatPresenceDuration(pres.durationSeconds)})`
-                              : `⚪ Offline · ${formatPresenceClock(pres.lastSeenAt)}`}
+                              ? `🟢 ${at.common.online} (${formatPresenceDuration(pres.durationSeconds)})`
+                              : `⚪ ${at.common.offline} · ${formatPresenceClock(pres.lastSeenAt)}`}
                           </span>
                         ) : null}
                         {u.isBlocked && (
@@ -4798,27 +4872,27 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         <div className="text-[11px] text-slate-400 flex items-center gap-2 flex-wrap">
                           <span className="text-indigo-400 font-bold">{formatPresenceGame(pres.game)}</span>
                           <span>·</span>
-                          <span>ከ <b className="text-slate-200">{formatPresenceClock(pres.sessionStartedAt)}</b> ጀምሮ</span>
+                          <span>{at.users.sinceClock(formatPresenceClock(pres.sessionStartedAt))}</span>
                           <span>·</span>
-                          <span>ቆይታ፦ <b className="text-emerald-400">{formatPresenceDuration(pres.durationSeconds)}</b></span>
+                          <span>{at.users.durationLabel(formatPresenceDuration(pres.durationSeconds))}</span>
                         </div>
                       )}
                       <div className="text-sm font-black font-mono-tabular text-emerald-400 pt-0.5">
                         {u.balance.toFixed(2)} Br
                         <span className="text-xs text-amber-400/90 font-normal ml-2">
-                          (Bonus: {(u.bonusBalance ?? 15).toFixed(0)} Br)
+                          ({at.users.bonusWord}: {(u.bonusBalance ?? 15).toFixed(0)} Br)
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5 pt-1 flex-wrap text-xs font-bold">
                         <span className="px-2 py-0.5 rounded-md bg-blue-500/15 border border-blue-500/30 text-blue-400">
-                          👥 የተጋበዙ፦ {u.referredCount || 0} ሰው
+                          {at.users.referredCountLabel(u.referredCount || 0)}
                         </span>
                         <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
-                          💰 ከግብዣ ያገኙት፦ {(u.referralEarnings || 0).toFixed(2)} ETB
+                          {at.users.referralEarningsLabel((u.referralEarnings || 0).toFixed(2))}
                         </span>
                         {u.referralCode && (
                           <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 font-mono-tabular text-[11px]">
-                            ኮድ: {u.referralCode}
+                            {at.users.codePrefix} {u.referralCode}
                           </span>
                         )}
                       </div>
@@ -4850,7 +4924,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       <div className="flex items-center gap-1">
                         <input
                           type="number"
-                          placeholder="መጠን..."
+                          placeholder={at.users.amountPlaceholder}
                           value={balanceInputs[key] || ''}
                           onChange={(e) =>
                             setBalanceInputs((prev) => ({ ...prev, [key]: e.target.value }))
@@ -4888,7 +4962,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                         }`}
                       >
-                        {u.isBlocked ? 'Unblock' : 'Block'}
+                        {u.isBlocked ? at.users.unblockBtn : at.users.blockBtn}
                       </button>
                     </div>
                   </div>
@@ -4912,13 +4986,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           }`}
         >
           <h3 className="text-base sm:text-lg font-black">
-            Bonus Settings
+            {at.bonuses.title}
           </h3>
 
           <div className="space-y-4">
             <div>
               <label className="block text-xs sm:text-sm font-black text-emerald-400 mb-1.5">
-                🎁 ከ 20 ካርቴላ በላይ ለሚይዙ የሚሰጥ ነፃ ካርቴላ ብዛት (Bonus Cartelas for &gt;20 Cards)
+                {at.bonuses.over20Label}
               </label>
               <input
                 type="number"
@@ -4936,7 +5010,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
             <div>
               <label className="block text-xs sm:text-sm font-medium text-slate-400 mb-1.5">
-                Welcome Bonus (Br) — አዲስ ተጫዋች ሲመዘገብ የሚሰጥ ቦነስ
+                {at.bonuses.welcomeLabel}
               </label>
               <input
                 type="number"
@@ -4953,7 +5027,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
             <div>
               <label className="block text-xs sm:text-sm font-medium text-slate-400 mb-1.5">
-                Referral Bonus (Br) — የጓደኛ ግብዣ ቦነስ
+                {at.bonuses.referralLabel}
               </label>
               <input
                 type="number"
@@ -4971,7 +5045,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="block text-xs sm:text-sm font-medium text-slate-400">
-                  Deposit Bonus (%) — ገቢ ሲያደርጉ የሚጨመር ተጨማሪ ቦነስ (ነባሪ 10%)
+                  {at.bonuses.depositBonusLabel}
                 </label>
                 <button
                   type="button"
@@ -5006,7 +5080,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       : 'bg-rose-500/20 border-rose-500 text-rose-400 hover:bg-rose-500/30'
                   }`}
                 >
-                  {depositBonusEnabled ? '🟢 ቦነስ ON (በርቷል)' : '🔴 ቦነስ OFF (ጠፍቷል)'}
+                  {depositBonusEnabled ? at.bonuses.bonusOnBtn : at.bonuses.bonusOffBtn}
                 </button>
               </div>
               <input
@@ -5028,7 +5102,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
             <div>
               <label className="block text-xs sm:text-sm font-medium text-slate-400 mb-1.5">
-                Minimum Deposit Amount (Br) — ዝቅተኛ የገቢ መጠን
+                {at.bonuses.minDepositLabel}
               </label>
               <input
                 type="number"
@@ -5045,7 +5119,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
             <div>
               <label className="block text-xs sm:text-sm font-medium text-slate-400 mb-1.5">
-                Minimum Withdrawal Amount (Br) — ዝቅተኛ የወጪ መጠን
+                {at.bonuses.minWithdrawLabel}
               </label>
               <input
                 type="number"
@@ -5063,7 +5137,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             {onUpdateJackpotPool && (
               <div>
                 <label className="block text-xs sm:text-sm font-medium text-slate-400 mb-1.5">
-                  Current 5% Jackpot Pool (Br) — የአሁኑ የጃክፓት ክምችት
+                  {at.bonuses.jackpotPoolLabel}
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -5085,7 +5159,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     }}
                     className="px-4 py-3 rounded-xl bg-amber-500 text-slate-950 font-black text-xs cursor-pointer"
                   >
-                    1,000 Br ሙላ
+                    {at.bonuses.fill1000Btn}
                   </button>
                 </div>
               </div>
@@ -5096,7 +5170,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             type="submit"
             className="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-sm cursor-pointer shadow-lg shadow-indigo-600/25 transition-colors"
           >
-            Save Changes
+            {at.bonuses.saveChangesBtn}
           </button>
         </form>
       )}
@@ -5114,7 +5188,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-base sm:text-lg font-black">
-              Deposit Requests ({depositsList.length})
+              {at.deposits.title(depositsList.length)}
             </h3>
             <div className="flex items-center gap-2 flex-wrap">
               <button
@@ -5127,7 +5201,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 className="px-3 py-1.5 rounded-xl text-xs font-black bg-sky-600/20 hover:bg-sky-600 border border-sky-500/40 text-sky-300 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>🔄 አድስ</span>
+                <span>🔄 {at.common.refresh}</span>
               </button>
               {isSuperAdmin && (
                 <>
@@ -5141,7 +5215,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         : 'bg-rose-500/20 hover:bg-rose-500/30 border-rose-500/50 text-rose-300'
                     }`}
                   >
-                    <span>{smsWebhookEnabled ? '🟢 Webhook: ON (Auto)' : '🔴 Webhook: OFF (እራሴ አጸድቃለሁ)'}</span>
+                    <span>{smsWebhookEnabled ? at.deposits.webhookOnBtn : at.deposits.webhookOffBtn}</span>
                   </button>
                   <button
                     type="button"
@@ -5149,7 +5223,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     className="px-3 py-1.5 rounded-xl text-xs font-black bg-indigo-600/20 hover:bg-indigo-600 border border-indigo-500/40 text-indigo-300 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer"
                   >
                     <Smartphone className="w-3.5 h-3.5" />
-                    <span>📱 SMS Webhook</span>
+                    <span>{at.deposits.smsWebhookBtn}</span>
                   </button>
                   {onToggleRequireDepositApproval && (
                     <button
@@ -5161,7 +5235,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           : 'bg-amber-500/15 border-amber-500/40 text-amber-300'
                       }`}
                     >
-                      {requireDepositApproval ? '🔒 Manual Withdraw Approval: ON' : '⚡ Auto-Withdraw: ON'}
+                      {requireDepositApproval ? at.deposits.manualWithdrawOn : at.deposits.autoWithdrawOn}
                     </button>
                   )}
                 </>
@@ -5175,29 +5249,29 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs flex flex-wrap items-center justify-between gap-2">
                   <span className="text-rose-300 font-bold">
                     {serverHasDbUrl
-                      ? `⚠️ PostgreSQL አልተገናኘም (${serverPgError || 'Auth error'}) — Render ላይ ገቢዎች እና Bot እንዳይጠፉ DATABASE_URL ያዘምኑ!`
-                      : '⚠️ DATABASE_URL የለም — Render ላይ ገቢዎች በDeploy ጊዜ ይጠፋሉ!'}
+                      ? at.overview.pgDisconnected(serverPgError || 'Auth error')
+                      : at.overview.pgMissingUrl}
                   </span>
                   <button
                     type="button"
                     onClick={() => setActiveSubTab('render_cloud')}
                     className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-black text-[11px] cursor-pointer"
                   >
-                    DB/Render ክፈት
+                    {at.overview.fixRenderDbBtn}
                   </button>
                 </div>
               )}
               {tgBotStatus && tgBotStatus.activeCount === 0 && (
                 <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/40 text-xs flex flex-wrap items-center justify-between gap-2">
                   <span className="text-amber-300 font-bold">
-                    🤖 የTelegram Bot ተቋርጧል — በTelegram የሚላኩ ገቢዎች ወደዚህ እንዲመጡ Bot ያገናኙ!
+                    {at.overview.botDisconnected}
                   </span>
                   <button
                     type="button"
                     onClick={() => setActiveSubTab('settings')}
                     className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-black text-[11px] cursor-pointer"
                   >
-                    ⚙️ Bot አገናኝ
+                    {at.overview.connectBotBtn}
                   </button>
                 </div>
               )}
@@ -5220,10 +5294,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 </span>
                 <div>
                   <h4 className="text-sm sm:text-base font-black text-emerald-400">
-                    በቀጥታ በካሽ ገቢ መመዝገቢያ (Direct Cash Deposit to Player)
+                    {at.deposits.cashTitle}
                   </h4>
                   <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                    በጥሬ ገንዘብ (Cash) ለከፈሉ ተጫዋቾች ወዲያውኑ ሂሳባቸውን ይሙሉ
+                    {at.deposits.cashSub}
                   </p>
                 </div>
               </div>
@@ -5231,7 +5305,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-bold mb-1 text-slate-300">ተጫዋች ምረጥ ወይም ስልክ አስገባ፦</label>
+                <label className="block text-xs font-bold mb-1 text-slate-300">{at.deposits.selectPlayerLabel}</label>
                 <select
                   value={cashDepositUser}
                   onChange={(e) => setCashDepositUser(e.target.value)}
@@ -5239,7 +5313,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
                   }`}
                 >
-                  <option value="">-- ተጫዋች ይምረጡ ({users.length}) --</option>
+                  <option value="">{at.deposits.selectPlayerOption(users.length)}</option>
                   {users.map((u) => (
                     <option key={u.id} value={u.phone}>
                       {u.name} ({u.phone}) — {u.balance} Br
@@ -5249,14 +5323,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1 text-slate-300">የካሽ መጠን (ETB)፦</label>
+                <label className="block text-xs font-bold mb-1 text-slate-300">{at.deposits.cashAmountLabel}</label>
                 <input
                   type="number"
                   min="1"
                   step="any"
                   value={cashDepositAmount}
                   onChange={(e) => setCashDepositAmount(e.target.value)}
-                  placeholder="ምሳሌ: 500"
+                  placeholder="500"
                   className={`w-full px-3 py-2 rounded-xl text-xs font-mono-tabular font-bold border focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
                     isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
                   }`}
@@ -5264,12 +5338,12 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1 text-slate-300">የደረሰኝ ማስታወሻ (አማራጭ)፦</label>
+                <label className="block text-xs font-bold mb-1 text-slate-300">{at.deposits.cashNoteLabel}</label>
                 <input
                   type="text"
                   value={cashDepositNote}
                   onChange={(e) => setCashDepositNote(e.target.value)}
-                  placeholder="ማስታወሻ ወይም ደረሰኝ ቁጥር"
+                  placeholder={at.deposits.cashNotePlaceholder}
                   className={`w-full px-3 py-2 rounded-xl text-xs font-bold border focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
                     isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
                   }`}
@@ -5283,7 +5357,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 disabled={isSubmittingCashDeposit}
                 className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-xs cursor-pointer shadow-md transition-all active:scale-95 flex items-center gap-2"
               >
-                <span>💵 በካሽ ገቢ አድርግ (Credit Cash Deposit)</span>
+                <span>{at.deposits.submitCashBtn}</span>
               </button>
             </div>
           </form>
@@ -5293,10 +5367,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <div className="flex items-center gap-1.5">
               {(
                 [
-                  { id: 'pending', label: `Pending (${pendingDepositsCount})` },
-                  { id: 'approved', label: 'Approved' },
-                  { id: 'rejected', label: 'Rejected' },
-                  { id: 'all', label: 'All' },
+                  { id: 'pending', label: `${at.common.pending} (${pendingDepositsCount})` },
+                  { id: 'approved', label: at.common.approved },
+                  { id: 'rejected', label: at.common.rejected },
+                  { id: 'all', label: at.common.all },
                 ] as const
               ).map((st) => (
                 <button
@@ -5320,7 +5394,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               type="text"
               value={txSearch}
               onChange={(e) => setTxSearch(e.target.value)}
-              placeholder="ስም፣ ስልክ ወይም Ref ቁጥር..."
+              placeholder={at.deposits.searchPlaceholder}
               className={`px-3 py-1.5 rounded-xl text-xs font-mono-tabular border w-full sm:w-56 ${
                 isDark ? 'bg-[#14141d] border-slate-800 text-white' : 'bg-slate-50 border-slate-300'
               }`}
@@ -5345,7 +5419,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             if (list.length === 0) {
               return (
                 <div className="py-8 text-center text-xs text-slate-400">
-                  በዚህ ማጣሪያ ምንም የ Deposit ጥያቄ የለም።
+                  {at.deposits.emptyList}
                 </div>
               );
             }
@@ -5384,7 +5458,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           {tx.amount} Br{' '}
                           {tx.method === 'Cash' ? (
                             <span className="text-xs font-black text-amber-300 ml-1 px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40">
-                              💵 በካሽ (Cash)
+                              {at.deposits.cashMethodBadge}
                             </span>
                           ) : (
                             <span className="text-xs font-bold text-indigo-400 ml-1">
@@ -5406,7 +5480,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           </button>
                           {hasWebhookSmsProof && (
                             <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-black">
-                              ✅ በ SMS Webhook ደርሷል ({matchedWebhookReceipt?.bank || matchedWebhookLog?.detectedBank || 'Bank'} • {matchedWebhookReceipt?.amount || matchedWebhookLog?.parsedAmount || tx.amount} Br)
+                              {at.deposits.webhookProofBadge(
+                                String(matchedWebhookReceipt?.bank || matchedWebhookLog?.detectedBank || 'Bank'),
+                                matchedWebhookReceipt?.amount || matchedWebhookLog?.parsedAmount || tx.amount
+                              )}
                             </span>
                           )}
                         </div>
@@ -5424,7 +5501,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
                         }`}
                       >
-                        {tx.status}
+                        {tx.status === 'pending' ? at.common.pending : tx.status === 'approved' ? at.common.approved : at.common.rejected}
                       </span>
                     </div>
 
@@ -5443,7 +5520,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     {tx.receiptImageUrl && (
                       <div className="rounded-xl overflow-hidden border border-slate-700/70 bg-black/30 p-2">
                         <div className="text-[11px] font-bold text-sky-300 mb-1.5">
-                          📸 የቴሌግራም የደረሰኝ ፎቶ (Receipt Screenshot)
+                          {at.deposits.receiptPhotoLabel}
                         </div>
                         <img
                           src={buildApiUrl(tx.receiptImageUrl)}
@@ -5472,7 +5549,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           }}
                           className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm cursor-pointer"
                         >
-                          {hasWebhookSmsProof ? '✅ በ Webhook አረጋግጥ & አጽድቅ' : 'Approve'}
+                          {hasWebhookSmsProof ? at.deposits.verifyAndApproveBtn : at.common.approve}
                         </button>
                         <button
                           type="button"
@@ -5482,7 +5559,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           }}
                           className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs sm:text-sm cursor-pointer"
                         >
-                          Reject
+                          {at.common.reject}
                         </button>
                       </div>
                     )}
@@ -5508,7 +5585,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-base sm:text-lg font-black">
-              Withdrawal Requests ({withdrawalsList.length})
+              {at.withdrawals.title(withdrawalsList.length)}
             </h3>
             <button
               type="button"
@@ -5520,7 +5597,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               className="px-3 py-1.5 rounded-xl text-xs font-black bg-sky-600/20 hover:bg-sky-600 border border-sky-500/40 text-sky-300 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>🔄 አድስ</span>
+              <span>🔄 {at.common.refresh}</span>
             </button>
           </div>
 
@@ -5530,29 +5607,29 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs flex flex-wrap items-center justify-between gap-2">
                   <span className="text-rose-300 font-bold">
                     {serverHasDbUrl
-                      ? `⚠️ PostgreSQL አልተገናኘም (${serverPgError || 'Auth error'}) — Render ላይ ወጪዎች እና Bot እንዳይጠፉ DATABASE_URL ያዘምኑ!`
-                      : '⚠️ DATABASE_URL የለም — Render ላይ ወጪዎች በDeploy ጊዜ ይጠፋሉ!'}
+                      ? at.overview.pgDisconnected(serverPgError || 'Auth error')
+                      : at.overview.pgMissingUrl}
                   </span>
                   <button
                     type="button"
                     onClick={() => setActiveSubTab('render_cloud')}
                     className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-black text-[11px] cursor-pointer"
                   >
-                    DB/Render ክፈት
+                    {at.overview.fixRenderDbBtn}
                   </button>
                 </div>
               )}
               {tgBotStatus && tgBotStatus.activeCount === 0 && (
                 <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/40 text-xs flex flex-wrap items-center justify-between gap-2">
                   <span className="text-amber-300 font-bold">
-                    🤖 የTelegram Bot ተቋርጧል — በTelegram የሚላኩ ወጪዎች ወደዚህ እንዲመጡ Bot ያገናኙ!
+                    {at.overview.botDisconnected}
                   </span>
                   <button
                     type="button"
                     onClick={() => setActiveSubTab('settings')}
                     className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-black text-[11px] cursor-pointer"
                   >
-                    ⚙️ Bot አገናኝ
+                    {at.overview.connectBotBtn}
                   </button>
                 </div>
               )}
@@ -5563,10 +5640,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <div className="flex items-center gap-1.5">
               {(
                 [
-                  { id: 'pending', label: `Pending (${pendingWithdrawalsCount})` },
-                  { id: 'approved', label: 'Approved' },
-                  { id: 'rejected', label: 'Rejected' },
-                  { id: 'all', label: 'All' },
+                  { id: 'pending', label: `${at.common.pending} (${pendingWithdrawalsCount})` },
+                  { id: 'approved', label: at.common.approved },
+                  { id: 'rejected', label: at.common.rejected },
+                  { id: 'all', label: at.common.all },
                 ] as const
               ).map((st) => (
                 <button
@@ -5590,7 +5667,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               type="text"
               value={txSearch}
               onChange={(e) => setTxSearch(e.target.value)}
-              placeholder="ስም፣ ስልክ ወይም አካውንት..."
+              placeholder={at.withdrawals.searchPlaceholder}
               className={`px-3 py-1.5 rounded-xl text-xs font-mono-tabular border w-full sm:w-56 ${
                 isDark ? 'bg-[#14141d] border-slate-800 text-white' : 'bg-slate-50 border-slate-300'
               }`}
@@ -5614,7 +5691,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             if (list.length === 0) {
               return (
                 <div className="py-8 text-center text-xs text-slate-400">
-                  በዚህ ማጣሪያ ምንም የ Withdrawal ጥያቄ የለም።
+                  {at.withdrawals.emptyList}
                 </div>
               );
             }
@@ -5643,7 +5720,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           </span>
                         </div>
                         <div className="text-xs font-mono-tabular text-slate-300 mt-0.5 flex items-center gap-2">
-                          <span>Account: {tx.referenceNumber}</span>
+                          <span>{at.withdrawals.accountPrefix} {tx.referenceNumber}</span>
                           <button
                             type="button"
                             onClick={() => {
@@ -5669,7 +5746,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
                         }`}
                       >
-                        {tx.status}
+                        {tx.status === 'pending' ? at.common.pending : tx.status === 'approved' ? at.common.approved : at.common.rejected}
                       </span>
                     </div>
 
@@ -5683,7 +5760,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           }}
                           className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm cursor-pointer"
                         >
-                          Approve
+                          {at.common.approve}
                         </button>
                         <button
                           type="button"
@@ -5693,7 +5770,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           }}
                           className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs sm:text-sm cursor-pointer"
                         >
-                          Reject
+                          {at.common.reject}
                         </button>
                       </div>
                     )}
@@ -5720,10 +5797,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <div>
               <h3 className="text-base sm:text-lg font-black flex items-center gap-2">
                 <History className="w-5 h-5 text-indigo-400" />
-                <span>ሙሉ የግብይት ታሪክ ({transactions.length})</span>
+                <span>{at.transactions.title(transactions.length)}</span>
               </h3>
               <p className="text-xs text-slate-400">
-                ገቢ የተደረገው፣ ወጪ የተደረገው፣ ያስተላለፈው፣ ያሸነፈው እና ለጨዋታ የመደበው
+                {at.transactions.subtitle}
               </p>
             </div>
             <button
@@ -5735,7 +5812,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               className="px-3 py-1.5 rounded-xl text-xs font-black bg-sky-600/20 hover:bg-sky-600 border border-sky-500/40 text-sky-300 hover:text-white flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>🔄 አድስ</span>
+              <span>🔄 {at.common.refresh}</span>
             </button>
           </div>
 
@@ -5743,11 +5820,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
             {(
               [
-                { key: 'deposit', label: 'ገቢ የተደረገው', total: totalDepositsApproved, count: depositsList.length, cls: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' },
-                { key: 'withdraw', label: 'ወጪ የተደረገው', total: totalWithdrawalsApproved, count: withdrawalsList.length, cls: 'bg-rose-500/10 border-rose-500/30 text-rose-400' },
-                { key: 'transfer', label: 'ያስተላለፈው', total: totalTransfersApproved, count: transfersList.length, cls: 'bg-sky-500/10 border-sky-500/30 text-sky-400' },
-                { key: 'win', label: 'ያሸነፈው', total: totalWinsApproved, count: winsList.length, cls: 'bg-amber-500/10 border-amber-500/30 text-amber-400' },
-                { key: 'bet', label: 'ለጨዋታ የመደበው', total: totalBetsApproved, count: betsList.length, cls: 'bg-indigo-500/10 border-indigo-500/30 text-indigo-400' },
+                { key: 'deposit', label: at.transactions.catDeposit, total: totalDepositsApproved, count: depositsList.length, cls: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' },
+                { key: 'withdraw', label: at.transactions.catWithdraw, total: totalWithdrawalsApproved, count: withdrawalsList.length, cls: 'bg-rose-500/10 border-rose-500/30 text-rose-400' },
+                { key: 'transfer', label: at.transactions.catTransfer, total: totalTransfersApproved, count: transfersList.length, cls: 'bg-sky-500/10 border-sky-500/30 text-sky-400' },
+                { key: 'win', label: at.transactions.catWin, total: totalWinsApproved, count: winsList.length, cls: 'bg-amber-500/10 border-amber-500/30 text-amber-400' },
+                { key: 'bet', label: at.transactions.catBet, total: totalBetsApproved, count: betsList.length, cls: 'bg-indigo-500/10 border-indigo-500/30 text-indigo-400' },
               ] as const
             ).map((card) => (
               <button
@@ -5772,12 +5849,12 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             {(
               [
-                { id: 'all', label: `ሁሉም (${transactions.length})` },
-                { id: 'deposit', label: `ገቢ የተደረገው (${depositsList.length})` },
-                { id: 'withdraw', label: `ወጪ የተደረገው (${withdrawalsList.length})` },
-                { id: 'transfer', label: `ያስተላለፈው (${transfersList.length})` },
-                { id: 'win', label: `ያሸነፈው (${winsList.length})` },
-                { id: 'bet', label: `ለጨዋታ የመደበው (${betsList.length})` },
+                { id: 'all', label: at.transactions.allFilter(transactions.length) },
+                { id: 'deposit', label: `${at.transactions.catDeposit} (${depositsList.length})` },
+                { id: 'withdraw', label: `${at.transactions.catWithdraw} (${withdrawalsList.length})` },
+                { id: 'transfer', label: `${at.transactions.catTransfer} (${transfersList.length})` },
+                { id: 'win', label: `${at.transactions.catWin} (${winsList.length})` },
+                { id: 'bet', label: `${at.transactions.catBet} (${betsList.length})` },
               ] as const
             ).map((tab) => (
               <button
@@ -5801,7 +5878,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             type="text"
             value={adminTxHistorySearch}
             onChange={(e) => setAdminTxHistorySearch(e.target.value)}
-            placeholder="በስም፣ ስልክ፣ የተቀባይ ስልክ፣ Ref No ወይም ጨዋታ ይፈልጉ..."
+            placeholder={at.transactions.searchPlaceholder}
             className={`w-full px-4 py-2.5 rounded-xl text-xs sm:text-sm border focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
               isDark
                 ? 'bg-[#14141d] border-slate-800 text-white placeholder-slate-500'
@@ -5829,17 +5906,17 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             if (list.length === 0) {
               return (
                 <div className="text-xs text-slate-400 py-8 text-center">
-                  በዚህ ምድብ የተመዘገበ ግብይት የለም።
+                  {at.transactions.emptyList}
                 </div>
               );
             }
 
             const getAdminTypeLabel = (tx: TransactionRecord) => {
-              if (tx.type === 'deposit') return 'ገቢ የተደረገው';
-              if (tx.type === 'withdraw') return 'ወጪ የተደረገው';
-              if (tx.type === 'transfer') return `ያስተላለፈው → ${tx.recipientPhone || '-'}`;
-              if (tx.type === 'win') return 'ያሸነፈው';
-              if (tx.type === 'bet') return 'ለጨዋታ የመደበው';
+              if (tx.type === 'deposit') return at.transactions.catDeposit;
+              if (tx.type === 'withdraw') return at.transactions.catWithdraw;
+              if (tx.type === 'transfer') return at.transactions.transferTo(tx.recipientPhone || '-');
+              if (tx.type === 'win') return at.transactions.catWin;
+              if (tx.type === 'bet') return at.transactions.catBet;
               return tx.type;
             };
 
@@ -5930,8 +6007,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="text-base sm:text-lg font-black tracking-tight">
                         {isAgent
-                          ? 'የተላኩ የባንክ SMS Webhook መልዕክቶች እና ማረጋገጫ'
-                          : 'የባንክ SMS Webhook (0% Commission Auto-Verify)'}
+                          ? at.smsWebhook.agentTitle
+                          : at.smsWebhook.superTitle}
                       </h3>
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
@@ -5940,15 +6017,15 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             : 'bg-rose-500/20 text-rose-300 border-rose-500/30'
                         }`}
                       >
-                        {smsWebhookEnabled ? '🟢 WEBHOOK ON (Auto-Verify)' : '⏸️ WEBHOOK OFF (Manual Approval)'}
+                        {smsWebhookEnabled ? at.smsWebhook.statusOn : at.smsWebhook.statusOff}
                       </span>
                     </div>
                     <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                       {isAgent
-                        ? 'በ SMS Webhook የደረሱ የባንክ/ቴሌብር መልዕክቶችን እዚህ ማየት እና ከተጫዋች ገቢ ጋር ማረጋገጥ ይችላሉ (ዋና Secret እና ቅንብሮች በዋና አድሚን የተቆለፉ ናቸው)'
+                        ? at.smsWebhook.agentSub
                         : smsWebhookEnabled
-                        ? 'የቴሌብር እና የባንክ SMS ወደ ስልክዎ እንደደረሰ በ 1 ሰከንድ ውስጥ በራሱ ወደ ሲስተሙ ገቢ ይሆናል'
-                        : 'Webhook ጠፍቷል — ሁሉም የገቢ ጥያቄዎች በአድሚን እጅ (Approve) ብቻ እንዲጸድቁ ተደርጓል'}
+                        ? at.smsWebhook.superOnSub
+                        : at.smsWebhook.superOffSub}
                     </p>
                   </div>
                 </div>
@@ -5965,7 +6042,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           : 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400/60 shadow-lg shadow-emerald-600/25'
                       }`}
                     >
-                      <span>{smsWebhookEnabled ? '🔴 Webhook አጥፋ (Turn OFF)' : '🟢 Webhook አብራ (Turn ON)'}</span>
+                      <span>{smsWebhookEnabled ? at.smsWebhook.turnOffBtn : at.smsWebhook.turnOnBtn}</span>
                     </button>
                   )}
                   <button
@@ -5975,7 +6052,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer border border-slate-700"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isLoadingWebhookLogs ? 'animate-spin' : ''}`} />
-                    <span>Sync Logs</span>
+                    <span>{at.smsWebhook.syncLogsBtn}</span>
                   </button>
                 </div>
               </div>
@@ -5990,7 +6067,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-400">🔗 የ Webhook አድራሻ (Target URL)፦</span>
+                  <span className="text-xs font-bold text-slate-400">{at.smsWebhook.targetUrlLabel}</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -6002,14 +6079,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     className="text-xs font-bold text-indigo-400 hover:text-indigo-300 flex items-center gap-1 cursor-pointer"
                   >
                     {copiedWebhookUrl ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedWebhookUrl ? 'ኮፒ ሆነ' : 'Copy'}</span>
+                    <span>{copiedWebhookUrl ? at.common.copied : at.common.copy}</span>
                   </button>
                 </div>
                 <div className="p-2.5 rounded-lg bg-black/40 border border-slate-800 font-mono-tabular text-xs text-indigo-300 break-all select-all">
                   {smsWebhookUrl}
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  ይህን አድራሻ አንድሮይድ ስልክዎ ላይ ባለው የ <b>SMS Forwarder</b> አፕ ውስጥ <b>Target URL (POST)</b> ላይ ያስገቡት።
+                  {at.smsWebhook.targetUrlHelp}
                 </p>
               </div>
 
@@ -6019,7 +6096,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-400">🔑 Secret Token / Header Key፦</span>
+                  <span className="text-xs font-bold text-slate-400">{at.smsWebhook.secretLabel}</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -6031,7 +6108,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     className="text-xs font-bold text-indigo-400 hover:text-indigo-300 flex items-center gap-1 cursor-pointer"
                   >
                     {copiedSecret ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedSecret ? 'ኮፒ ሆነ' : 'Copy'}</span>
+                    <span>{copiedSecret ? at.common.copied : at.common.copy}</span>
                   </button>
                 </div>
                 <div className="flex items-center gap-2">
@@ -6048,11 +6125,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     onClick={handleSaveWebhookSecret}
                     className="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs cursor-pointer"
                   >
-                    አስቀምጥ
+                    {at.common.save}
                   </button>
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  በ SMS Forwarder ላይ በ <b>Headers</b> ውስጥ <code>x-webhook-secret: {smsWebhookSecret}</code> ወይም <code>?secret={smsWebhookSecret}</code> ብለው መጠቀም ይችላሉ።
+                  {at.smsWebhook.secretHelp} (<code>x-webhook-secret: {smsWebhookSecret}</code> / <code>?secret={smsWebhookSecret}</code>)
                 </p>
               </div>
             </div>
@@ -6066,27 +6143,27 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               }`}
             >
               <h4 className="text-sm font-black text-blue-400 flex items-center gap-2">
-                <span>📲 በ 3 ቀላል ደረጃዎች ስልክዎን ከሲስተሙ ጋር ያገናኙ (Setup Guide)፦</span>
+                <span>{at.smsWebhook.setupGuideTitle}</span>
               </h4>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                 <div className={`p-3 rounded-xl border ${isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200'}`}>
-                  <div className="font-black text-indigo-400 mb-1">ደረጃ 1: አፑን ይጫኑ</div>
+                  <div className="font-black text-indigo-400 mb-1">{at.smsWebhook.step1Title}</div>
                   <p className="text-slate-300 leading-relaxed">
-                    የባንክ SMS የሚቀበለው አንድሮይድ ስልክዎ ላይ ከ Google Play ወይም GitHub ላይ ነፃ <b>"SMS Forwarder"</b> (ወይም <b>"SMS to URL"</b>) አፕ ይጫኑ።
+                    {at.smsWebhook.step1Desc}
                   </p>
                 </div>
 
                 <div className={`p-3 rounded-xl border ${isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200'}`}>
-                  <div className="font-black text-emerald-400 mb-1">ደረጃ 2: Rule ያክሉ</div>
+                  <div className="font-black text-emerald-400 mb-1">{at.smsWebhook.step2Title}</div>
                   <p className="text-slate-300 leading-relaxed">
-                    በአፑ ውስጥ "Add Rule" ብለው Sender Filter ላይ <b>127, CBE, Telebirr, Abyssinia, 822</b> ያስገቡ (የገቢ የባንክ መልዕክቶች ብቻ እንዲመረጡ)።
+                    {at.smsWebhook.step2Desc}
                   </p>
                 </div>
 
                 <div className={`p-3 rounded-xl border ${isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200'}`}>
-                  <div className="font-black text-amber-400 mb-1">ደረጃ 3: Webhook URL አስገቡ</div>
+                  <div className="font-black text-amber-400 mb-1">{at.smsWebhook.step3Title}</div>
                   <p className="text-slate-300 leading-relaxed">
-                    Action ላይ <b>Webhook (POST)</b> መርጠው ከላይ ያለውን የ Webhook አድራሻ ያስገቡ። ጨረሱ! ከዚህ በኋላ የባንክ SMS ሲመጣ ወዲያው በራሱ ይጸድቃል።
+                    {at.smsWebhook.step3Desc}
                   </p>
                 </div>
               </div>
@@ -6101,10 +6178,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div>
                   <h4 className="text-sm font-black text-emerald-400 flex items-center gap-1.5">
-                    <span>🧪 የባንክ SMS Webhook መሞከሪያ (Test Simulator)</span>
+                    <span>{at.smsWebhook.testTitle}</span>
                   </h4>
                   <p className="text-xs text-slate-400">
-                    ትክክለኛ የባንክ ደረሰኝ SMS እዚህ ላይ አስገብተው ሲስተሙ እንዴት በ 1 ሰከንድ ውስጥ በራሱ አውቆ እንደሚያጸድቅ ይፈትሹ፦
+                    {at.smsWebhook.testSub}
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 flex-wrap">
@@ -6119,7 +6196,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     }}
                     className="px-2.5 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600 border border-sky-500/30 text-sky-300 hover:text-white font-bold text-[11px] cursor-pointer"
                   >
-                    📱 ሞክር፡ Telebirr 500 Br
+                    📱 Telebirr 500 Br
                   </button>
                   <button
                     type="button"
@@ -6132,7 +6209,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     }}
                     className="px-2.5 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600 border border-purple-500/30 text-purple-300 hover:text-white font-bold text-[11px] cursor-pointer"
                   >
-                    🏦 ሞክር፡ CBE 1,500 Br
+                    🏦 CBE 1,500 Br
                   </button>
                   <button
                     type="button"
@@ -6145,14 +6222,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     }}
                     className="px-2.5 py-1 rounded-lg bg-amber-600/20 hover:bg-amber-600 border border-amber-500/30 text-amber-300 hover:text-white font-bold text-[11px] cursor-pointer"
                   >
-                    🏦 ሞክር፡ BOA 800 Br
+                    🏦 BOA 800 Br
                   </button>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                 <div className="sm:col-span-1">
-                  <label className="block text-[11px] font-bold text-slate-400 mb-1">Sender (መላኪያ)፦</label>
+                  <label className="block text-[11px] font-bold text-slate-400 mb-1">{at.smsWebhook.senderLabel}</label>
                   <input
                     type="text"
                     value={smsTestSender}
@@ -6164,12 +6241,12 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-bold text-slate-400 mb-1">የባንክ SMS ደረሰኝ ጽሁፍ፦</label>
+                  <label className="block text-[11px] font-bold text-slate-400 mb-1">{at.smsWebhook.smsTextLabel}</label>
                   <textarea
                     rows={2}
                     value={smsTestInput}
                     onChange={(e) => setSmsTestInput(e.target.value)}
-                    placeholder="የባንክ ወይም የቴሌብር SMS እዚህ ያስገቡ..."
+                    placeholder={at.smsWebhook.smsTextPlaceholder}
                     className={`w-full p-2.5 rounded-xl text-xs font-mono-tabular border resize-none ${
                       isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300'
                     }`}
@@ -6185,7 +6262,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-emerald-600/20 cursor-pointer transition-all"
                 >
                   <Zap className={`w-4 h-4 ${isTestingWebhook ? 'animate-bounce' : ''}`} />
-                  <span>{isTestingWebhook ? 'እየተፈተሸ ነው...' : '🧪 SMS ፍተሽ & በራሱ አጽድቅ (Test Webhook)'}</span>
+                  <span>{isTestingWebhook ? at.smsWebhook.testingBtn : at.smsWebhook.runTestBtn}</span>
                 </button>
               </div>
             </div>
@@ -6200,10 +6277,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <div className="space-y-2.5 pt-2">
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     <h4 className="text-sm font-black text-amber-400 flex items-center gap-2">
-                      <span>📥 ማረጋገጫ የሚጠብቁ የ Webhook ደረሰኞች ({readyReceipts.length})</span>
+                      <span>{at.smsWebhook.unclaimedTitle(readyReceipts.length)}</span>
                     </h4>
                     <span className="text-[11px] text-slate-400">
-                      ተጫዋች መርጠው በ 1 ጠቅ ማረጋገጥ እና ገቢ ማድረግ ይችላሉ
+                      {at.smsWebhook.unclaimedSub}
                     </span>
                   </div>
                   <div className="space-y-2.5">
@@ -6238,7 +6315,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                               </span>
                               {matchingPendingTx && (
                                 <span className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-300 font-bold text-[10px]">
-                                  🔔 ተዛማጅ Pending ጥያቄ: {matchingPendingTx.userName} ({matchingPendingTx.userPhone})
+                                  {at.smsWebhook.matchingPendingBadge(matchingPendingTx.userName, matchingPendingTx.userPhone)}
                                 </span>
                               )}
                             </div>
@@ -6266,7 +6343,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                                     isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300'
                                   }`}
                                 >
-                                  <option value="">-- ተጫዋች ይምረጡ --</option>
+                                  <option value="">{at.smsWebhook.selectPlayerOpt}</option>
                                   {users.map((u) => (
                                     <option key={u.id} value={u.phone}>
                                       {u.name} ({u.phone})
@@ -6282,7 +6359,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                                       [rc.id]: e.target.value,
                                     }))
                                   }
-                                  placeholder="ስልክ ቁጥር (09...)"
+                                  placeholder={at.smsWebhook.phonePlaceholder}
                                   className={`px-3 py-2 rounded-xl text-xs font-mono-tabular border w-40 ${
                                     isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300'
                                   }`}
@@ -6305,10 +6382,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               <span>
                                 {isVerifyingThis
-                                  ? 'በማረጋገጥ ላይ...'
+                                  ? at.smsWebhook.verifyingBtn
                                   : matchingPendingTx
-                                  ? '✅ አረጋግጥ & Deposit አጽድቅ'
-                                  : '✅ ለተጫዋች አረጋግጥ & ገቢ አድርግ'}
+                                  ? at.smsWebhook.verifyAndApproveDepositBtn
+                                  : at.smsWebhook.verifyAndCreditBtn}
                               </span>
                             </button>
                           </div>
@@ -6324,15 +6401,15 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <div className="space-y-3 pt-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-sm font-black tracking-tight flex items-center gap-2">
-                  <span>📋 በቅርብ የደረሱ የ Webhook SMS መልዕክቶች ({smsLogs.length})</span>
+                  <span>{at.smsWebhook.recentLogsTitle(smsLogs.length)}</span>
                 </h4>
                 <div className="flex items-center gap-2 flex-wrap">
                   <div className="flex items-center gap-1">
                     {(
                       [
-                        { id: 'all', label: 'All' },
-                        { id: 'unclaimed', label: 'ማረጋገጫ የሚጠብቁ' },
-                        { id: 'verified', label: 'የተረጋገጡ' },
+                        { id: 'all', label: at.common.all },
+                        { id: 'unclaimed', label: at.smsWebhook.filterUnclaimed },
+                        { id: 'verified', label: at.smsWebhook.filterVerified },
                       ] as const
                     ).map((f) => (
                       <button
@@ -6355,13 +6432,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     type="text"
                     value={webhookSearch}
                     onChange={(e) => setWebhookSearch(e.target.value)}
-                    placeholder="Ref / ስልክ / ባንክ..."
+                    placeholder={at.smsWebhook.searchPlaceholder}
                     className={`px-3 py-1 rounded-lg text-xs font-mono-tabular border w-44 ${
                       isDark ? 'bg-[#14141d] border-slate-700 text-white' : 'bg-white border-slate-300'
                     }`}
                   />
                   <span className="text-xs text-slate-400 font-mono-tabular">
-                    ደረሰኞች፦ {smsVerifiedReceipts.length}
+                    {at.smsWebhook.receiptsCount(smsVerifiedReceipts.length)}
                   </span>
                 </div>
               </div>
@@ -6397,8 +6474,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       }`}
                     >
                       {smsLogs.length === 0
-                        ? 'ገና ምንም የ Webhook SMS አልተመዘገበም።'
-                        : 'በዚህ ማጣሪያ ውስጥ ምንም የ Webhook SMS አልተገኘም።'}
+                        ? at.smsWebhook.noLogsYet
+                        : at.smsWebhook.noFilteredLogs}
                     </div>
                   );
                 }
@@ -6456,7 +6533,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                               )}
                               {log.matchedPlayerPhone && (
                                 <span className="text-slate-300 text-[11px]">
-                                  👤 ተጫዋች፦ <b>{log.matchedPlayerPhone}</b>
+                                  {at.smsWebhook.playerLabel} <b>{log.matchedPlayerPhone}</b>
                                 </span>
                               )}
                             </div>
@@ -6486,7 +6563,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                                       [rcIdKey]: e.target.value,
                                     }))
                                   }
-                                  placeholder="የተጫዋች ስልክ (09...)"
+                                  placeholder={at.smsWebhook.phonePlaceholder}
                                   className={`px-2.5 py-1.5 rounded-lg text-xs font-mono-tabular border w-40 ${
                                     isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300'
                                   }`}
@@ -6506,10 +6583,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                                 className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs cursor-pointer disabled:opacity-60"
                               >
                                 {verifyingWebhookId === rcIdKey
-                                  ? 'በማረጋገጥ ላይ...'
+                                  ? at.smsWebhook.verifyingBtn
                                   : matchingPendingTx
-                                  ? '✅ ከ Deposit ጋር አረጋግጥ & አጽድቅ'
-                                  : '✅ አረጋግጥ & ገቢ አድርግ'}
+                                  ? at.smsWebhook.matchDepositVerifyBtn
+                                  : at.smsWebhook.verifyCreditBtn}
                               </button>
                             </div>
                           )}
@@ -6544,13 +6621,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 </div>
                 <div>
                   <h3 className="text-base sm:text-lg font-black flex items-center gap-2">
-                    <span>Render.com ክላውድ ሰርቨር ማስተዳደሪያ</span>
+                    <span>{at.renderCloud.title}</span>
                     <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-black border border-cyan-500/30">
                       Cloud Host
                     </span>
                   </h3>
                   <p className="text-xs text-slate-400">
-                    Sun Bingo በ Render Cloud ላይ ለ 24/7 ስራ የተዘጋጀ ሙሉ ውቅር
+                    {at.renderCloud.subtitle}
                   </p>
                 </div>
               </div>
@@ -6562,21 +6639,21 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition-all self-start sm:self-auto"
               >
                 <Globe className="w-4 h-4" />
-                <span>ወደ Render Dashboard ሂድ ➔</span>
+                <span>{at.renderCloud.openDashboardBtn}</span>
               </a>
             </div>
 
             {/* Account & Service Overview Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               <div className={`p-3 rounded-xl border ${isDark ? 'bg-[#14141e] border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
-                <div className="text-[10px] font-bold text-slate-400">የተገናኘ አካውንት</div>
+                <div className="text-[10px] font-bold text-slate-400">{at.renderCloud.connectedAccount}</div>
                 <div className="text-xs font-mono-tabular font-black text-cyan-300 mt-1 truncate">
                   ezanagebre7@gmail.com
                 </div>
               </div>
 
               <div className={`p-3 rounded-xl border ${isDark ? 'bg-[#14141e] border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
-                <div className="text-[10px] font-bold text-slate-400">የሰርቪስ ስም</div>
+                <div className="text-[10px] font-bold text-slate-400">{at.renderCloud.serviceName}</div>
                 <div className="text-xs font-mono-tabular font-black text-amber-400 mt-1">
                   sun-bingo
                 </div>
@@ -6590,9 +6667,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               </div>
 
               <div className={`p-3 rounded-xl border ${isDark ? 'bg-[#14141e] border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
-                <div className="text-[10px] font-bold text-slate-400">PostgreSQL Database</div>
+                <div className="text-[10px] font-bold text-slate-400">{at.renderCloud.pgDbLabel}</div>
                 <div className={`text-xs font-black mt-1 flex items-center gap-1 ${serverPgReady ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  <span>{serverPgReady ? `✓ Connected (${serverPlayersCount} ዋሌት)` : serverHasDbUrl ? (serverPgError ? '⚠️ Error' : '⚠️ Connecting...') : '❌ DATABASE_URL የለም'}</span>
+                  <span>{serverPgReady ? at.renderCloud.pgConnected(serverPlayersCount) : serverHasDbUrl ? (serverPgError ? '⚠️ Error' : at.renderCloud.pgConnecting) : at.renderCloud.pgMissing}</span>
                 </div>
                 {serverHasDbUrl && !serverPgReady && serverPgError && (
                   <div className="text-[10px] text-rose-300 mt-1 truncate" title={serverPgError}>
@@ -6606,13 +6683,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs space-y-2">
                 <div className="font-black text-rose-300">
                   {serverHasDbUrl
-                    ? `⚠️ የPostgreSQL ዳታቤዝ መገናኘት አልቻለም (${serverPgError || 'Authentication failed'})!`
-                    : '⚠️ የተጫዋቾች ዋሌት በDeploy ጊዜ እንዳይጠፋ `DATABASE_URL` (PostgreSQL) በRender ላይ ያስፈልጋል!'}
+                    ? at.overview.pgDisconnected(serverPgError || 'Authentication failed')
+                    : at.overview.pgMissingUrl}
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed">
-                  {serverHasDbUrl
-                    ? 'አሁን የገባው DATABASE_URL ከPostgreSQL ጋር መገናኘት ስላልቻለ ሰርቨሩ በጊዜያዊ ፋይል ላይ እየሰራ ነው፤ በዚህም ምክንያት Render ሲነሳ ዋሌቶች፣ የገቢ/ወጪ ጥያቄዎች እና Telegram Bot ሊጠፉ ይችላሉ። ከNeon.tech Console አዲስ Connection String ቀድተው Render Dashboard ➔ Environment Variables ውስጥ DATABASE_URL ላይ ያስገቡት።'
-                    : 'Render Free Tier ላይ Deploy በሚያደርጉበት ጊዜ ፋይሎች ይጠፋሉ። በRender Dashboard ➔ Environment Variables ውስጥ ነፃ PostgreSQL `DATABASE_URL` (ለምሳሌ Neon.tech ወይም Render Postgres) ካስገቡ ዋሌቶች በፍጹም አይጠፉም።'}
+                  {at.overview.pgWarningDesc}
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button
@@ -6642,10 +6717,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1.5 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>ዋሌቶችን Backup አውርድ (.json)</span>
+                    <span>{at.renderCloud.backupWalletsBtn}</span>
                   </button>
                   <label className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] flex items-center gap-1.5 cursor-pointer">
-                    <span>Backup መልስ (Restore)</span>
+                    <span>{at.renderCloud.restoreBackupBtn}</span>
                     <input
                       type="file"
                       accept="application/json,.json"
@@ -6684,10 +6759,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <div>
                   <h4 className="text-xs sm:text-sm font-black text-emerald-400 flex items-center gap-1.5">
                     <Zap className="w-4 h-4 text-amber-400" />
-                    <span>⚡ Render Auto-Deploy Hook (በአንድ ጠቅታ ቀጥታ Deploy)</span>
+                    <span>{at.renderCloud.deployHookTitle}</span>
                   </h4>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    ከ Render Dashboard ➔ Settings ➔ Deploy Hook URL አስገብተው ያስቀምጡ፤ በቀጥታ ወይም ከ GitHub Push ጋር አብሮ Deploy ያደርጋል።
+                    {at.renderCloud.deployHookSub}
                   </p>
                 </div>
                 <span className={`px-2.5 py-1 rounded-full text-[10px] font-black border ${
@@ -6695,7 +6770,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                     : 'bg-slate-800 text-slate-400 border-slate-700'
                 }`}>
-                  {hasSavedRenderHook ? '✓ Hook Ready' : 'Not Connected'}
+                  {hasSavedRenderHook ? at.renderCloud.hookReady : at.renderCloud.hookNotConnected}
                 </span>
               </div>
 
@@ -6720,7 +6795,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   onClick={handleSaveRenderHook}
                   className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-black text-xs border border-slate-700 cursor-pointer"
                 >
-                  Hook አስቀምጥ
+                  {at.renderCloud.saveHookBtn}
                 </button>
                 <button
                   type="button"
@@ -6729,7 +6804,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md disabled:opacity-50"
                 >
                   <Zap className={`w-3.5 h-3.5 ${isTriggeringRenderDeploy ? 'animate-spin' : ''}`} />
-                  <span>{isTriggeringRenderDeploy ? 'በመጀመር ላይ...' : 'አሁን Auto-Deploy አድርግ'}</span>
+                  <span>{isTriggeringRenderDeploy ? at.renderCloud.deployingBtn : at.renderCloud.triggerDeployBtn}</span>
                 </button>
               </div>
 
@@ -6756,9 +6831,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <div className="flex items-center justify-between">
                 <h4 className="text-xs sm:text-sm font-black text-cyan-400 flex items-center gap-1.5">
                   <Server className="w-4 h-4" />
-                  <span>Render Service Build & Start Settings</span>
+                  <span>{at.renderCloud.buildStartTitle}</span>
                 </h4>
-                <span className="text-[11px] text-slate-400 font-bold">1-Click ኮፒ</span>
+                <span className="text-[11px] text-slate-400 font-bold">1-Click {at.common.copy}</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -6771,7 +6846,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     type="button"
                     onClick={() => {
                       navigator.clipboard.writeText('npm install --legacy-peer-deps --include=dev && npm run build');
-                      showToast('✓ Build Command ተቀድቷል!');
+                      showToast(`✓ Build Command — ${at.common.copied}`);
                     }}
                     className="p-1.5 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
                   >
@@ -6788,7 +6863,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     type="button"
                     onClick={() => {
                       navigator.clipboard.writeText('node server.js');
-                      showToast('✓ Start Command ተቀድቷል!');
+                      showToast(`✓ Start Command — ${at.common.copied}`);
                     }}
                     className="p-1.5 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
                   >
@@ -6803,19 +6878,19 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <h4 className="text-xs sm:text-sm font-black text-amber-400 flex items-center gap-1.5">
                   <Lock className="w-4 h-4" />
-                  <span>Render Environment Variables (አስፈላጊ ተለዋዋጮች)</span>
+                  <span>{at.renderCloud.envVarsTitle}</span>
                 </h4>
                 <button
                   type="button"
                   onClick={() => {
                     const envText = `NODE_ENV=production\nNODE_VERSION=22.23.4\nPORT=10000\nSHARED_APP_URL=https://sun-bingo-faap.onrender.com\nADMIN_SECRET_PIN=<your-secret-pin>`;
                     navigator.clipboard.writeText(envText);
-                    showToast('✓ ሁሉም Environment Variables ተቀድተዋል (Copied)!');
+                    showToast(`✓ ${at.common.copied}`);
                   }}
                   className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1 cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
-                  <span>ሁሉንም Env ኮፒ አድርግ</span>
+                  <span>{at.renderCloud.copyAllEnvBtn}</span>
                 </button>
               </div>
 
@@ -6849,10 +6924,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <div>
                   <h4 className="text-xs sm:text-sm font-black text-purple-300 flex items-center gap-1.5">
                     <Zap className="w-4 h-4 text-amber-400" />
-                    <span>🚀 1-Click Automated GitHub Git Push (ወደ GitHub መላኪያ)</span>
+                    <span>{at.renderCloud.gitPushTitle}</span>
                   </h4>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    የ GitHub Repository Link እና Token እዚህ በማስገባት በቀጥታ ከዚህ ፓነል ላይ <b>git push</b> ያድርጉ፤ Render በራሱ Update ያደርጋል!
+                    {at.renderCloud.gitPushSub}
                   </p>
                   {serverGitHead && (
                     <div className="mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-mono-tabular text-emerald-300">
@@ -6862,7 +6937,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   )}
                   {isServerRenderHost && (
                     <div className="mt-1.5 p-2 rounded-lg bg-amber-500/15 border border-amber-500/40 text-[11px] font-bold text-amber-300">
-                      ⚠️ ይህ Render ላይ ያለው አሮጌ ሰርቨር ነው — አዲሱን የAI Studio ኮድ ለመላክ በAI Studio Dev ሊንክ (ais-dev-.../#admin0923) ይክፈቱ።
+                      ⚠️ Render Server — AI Studio Dev (#admin0923)
                     </div>
                   )}
                 </div>
@@ -6872,7 +6947,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                      GitHub Repository URL፦
+                      {at.renderCloud.gitRepoLabel}
                     </label>
                     <input
                       type="text"
@@ -6887,13 +6962,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
                   <div>
                     <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                      GitHub Personal Access Token (PAT)፦
+                      {at.renderCloud.gitPatLabel}
                     </label>
                     <input
                       type="password"
                       value={gitToken}
                       onChange={(e) => setGitToken(e.target.value)}
-                      placeholder="ghp_xxxxxxxxxxxxxxxxxxxx (ከ GitHub Settings የተወሰደ)"
+                      placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
                       className={`w-full px-3 py-2.5 rounded-xl text-xs font-mono-tabular border focus:outline-none focus:border-purple-400 ${
                         isDark ? 'bg-black/50 border-slate-700 text-amber-300' : 'bg-white border-slate-300 text-slate-900'
                       }`}
@@ -6940,7 +7015,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-400 hover:to-indigo-500 text-white font-black text-xs shadow-lg flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-50"
                   >
                     <Zap className={`w-3.5 h-3.5 ${isPushingGit ? 'animate-spin' : ''}`} />
-                    <span>{isPushingGit ? 'ወደ GitHub እየተላከ ነው (Pushing...)...' : '🚀 አሁን ወደ GitHub Push አድርግ'}</span>
+                    <span>{isPushingGit ? at.renderCloud.gitPushingBtn : at.renderCloud.gitPushBtn}</span>
                   </button>
 
                   <a
@@ -6950,7 +7025,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer border border-slate-700 transition-all"
                   >
                     <Download className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>ሙሉ ZIP አውርድ</span>
+                    <span>{at.renderCloud.downloadFullZipBtn}</span>
                   </a>
                 </div>
               </form>
@@ -6973,43 +7048,21 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               )}
             </div>
 
-            {/* 5-Step Simple Render Setup Guide in Amharic */}
+            {/* 5-Step Simple Render Setup Guide */}
             <div className={`p-4 rounded-xl border space-y-3 ${isDark ? 'bg-gradient-to-r from-cyan-950/20 via-slate-900 to-indigo-950/20 border-cyan-500/30' : 'bg-cyan-50/60 border-cyan-200'}`}>
               <h4 className="text-xs sm:text-sm font-black text-cyan-300 flex items-center gap-1.5">
-                <span>📋 በ 5 ቀላል ደረጃዎች በ Render ላይ የመጫኛ መመሪያ፦</span>
+                <span>{at.renderCloud.guideTitle}</span>
               </h4>
 
               <div className="space-y-2 text-xs">
-                <div className="flex gap-2">
-                  <span className="w-5 h-5 rounded-full bg-cyan-500 text-slate-950 font-black text-[11px] flex items-center justify-center shrink-0">1</span>
-                  <p className="text-slate-300">
-                    ወደ <b>dashboard.render.com</b> በ <b>ezanagebre7@gmail.com</b> ይግቡ።
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <span className="w-5 h-5 rounded-full bg-cyan-500 text-slate-950 font-black text-[11px] flex items-center justify-center shrink-0">2</span>
-                  <p className="text-slate-300">
-                    <b>"New +" ➔ "Web Service"</b> የሚለውን ይጫኑ፤ ከዚያ የዚህን ፕሮጀክት GitHub Repository ይምረጡ (ወይም Blueprint ይጠቀሙ)።
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <span className="w-5 h-5 rounded-full bg-cyan-500 text-slate-950 font-black text-[11px] flex items-center justify-center shrink-0">3</span>
-                  <p className="text-slate-300">
-                    Name ላይ <b>sun-bingo</b>፣ Runtime ላይ <b>Node</b> ይምረጡ።
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <span className="w-5 h-5 rounded-full bg-cyan-500 text-slate-950 font-black text-[11px] flex items-center justify-center shrink-0">4</span>
-                  <p className="text-slate-300">
-                    ከላይ ያሉትን <b>Build & Start commands</b> እና <b>Environment Variables</b> ያስገቡ።
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <span className="w-5 h-5 rounded-full bg-cyan-500 text-slate-950 font-black text-[11px] flex items-center justify-center shrink-0">5</span>
-                  <p className="text-slate-300">
-                    <b>"Create Web Service"</b> ይጫኑ! በ 2 ደቂቃ ውስጥ Sun Bingo በቀጥታ መስራት ይጀምራል።
-                  </p>
-                </div>
+                {at.renderCloud.guideSteps.map((stepText, idx) => (
+                  <div key={idx} className="flex gap-2">
+                    <span className="w-5 h-5 rounded-full bg-cyan-500 text-slate-950 font-black text-[11px] flex items-center justify-center shrink-0">
+                      {idx + 1}
+                    </span>
+                    <p className="text-slate-300">{stepText}</p>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
@@ -7033,20 +7086,20 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <div>
               <h3 className="text-base font-black text-amber-400 flex items-center gap-2">
                 <Megaphone className="w-4 h-4" />
-                <span>🔔 ራስ-ሰር የጨዋታ መጀመሪያ ማሳወቂያ መቆጣጠሪያ (Auto Notifications)</span>
+                <span>{at.broadcast.autoTitle}</span>
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                አዲስ ጨዋታ ሲጀመር በመተግበሪያው እና በ Telegram ለተጫዋቾች በራሱ መልዕክት ይልካል። የፈለጉትን ጨዋታ ማቆም (OFF) ወይም መክፈት (ON) ይችላሉ።
+                {at.broadcast.autoSub}
               </p>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {(
                 [
-                  { key: 'fast', label: '⚡ Fast Bingo', sub: 'ፈጣን ቢንጎ' },
-                  { key: 'regular', label: '👑 ልዩ ቢንጎ', sub: 'Regular Bingo' },
-                  { key: 'keno', label: '🎱 Keno', sub: 'ፈጣን ኬኖ' },
-                  { key: 'ramino', label: '♠️ ራሚኖ', sub: 'CONKER' },
+                  { key: 'fast', label: at.overview.gameFast, sub: 'Fast Bingo' },
+                  { key: 'regular', label: at.overview.gameRegular, sub: 'Regular Bingo' },
+                  { key: 'keno', label: at.overview.gameKeno, sub: 'Keno' },
+                  { key: 'ramino', label: at.overview.gameRamino, sub: 'CONKER' },
                 ] as const
               ).map((item) => {
                 const isOn = autoNotifyGames[item.key] !== false;
@@ -7075,7 +7128,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             : 'bg-rose-500 text-white'
                         }`}
                       >
-                        {isOn ? 'ON (ይላካል)' : 'OFF (ቆሟል)'}
+                        {isOn ? at.broadcast.onLabel : at.broadcast.offLabel}
                       </span>
                     </div>
                     <div className="text-[11px] opacity-70 mt-1">{item.sub}</div>
@@ -7097,10 +7150,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           >
             <div>
               <h3 className="text-base sm:text-lg font-black">
-                📢 አስቸኳይ መልዕክት መላኪያ (App + Telegram Broadcast)
+                {at.broadcast.formTitle}
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                እዚህ ምስል + ጽሑፍ ጥምረት (ወይም ጽሑፍ ብቻ) በ Telegram ቦት በኩል ለሁሉም ተጫዋቾች፣ ለግል ተጠቃሚ፣ ወይም ለ Telegram Channel/Group ፖስት ማድረግ ይችላሉ።
+                {at.broadcast.formSub}
               </p>
             </div>
 
@@ -7108,7 +7161,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs sm:text-sm font-medium text-slate-400 mb-1.5">
-                    መድረሻ (Target)
+                    {at.broadcast.targetLabel}
                   </label>
                   <select
                     value={broadcastTarget}
@@ -7119,15 +7172,15 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         : 'bg-slate-50 border-slate-300 text-slate-900'
                     }`}
                   >
-                    <option value="all">All Users (ለሁሉም ተጫዋቾች)</option>
-                    <option value="specific">Specific User (በስልክ ወይም Telegram ID)</option>
-                    <option value="channel">Telegram Channel / Group (@channel / ID)</option>
+                    <option value="all">{at.broadcast.targetAll}</option>
+                    <option value="specific">{at.broadcast.targetSpecific}</option>
+                    <option value="channel">{at.broadcast.targetChannel}</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-xs sm:text-sm font-medium text-slate-400 mb-1.5">
-                    የሚላክበት ሁኔታ (Delivery)
+                    {at.broadcast.deliveryLabel}
                   </label>
                   <select
                     value={broadcastPostMode}
@@ -7138,8 +7191,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         : 'bg-slate-50 border-slate-300 text-slate-900'
                     }`}
                   >
-                    <option value="telegram_only">🤖 በ Telegram Bot ብቻ (Telegram Only)</option>
-                    <option value="both">📢 በ Telegram Bot + በ App ላይ</option>
+                    <option value="telegram_only">{at.broadcast.deliveryTelegramOnly}</option>
+                    <option value="both">{at.broadcast.deliveryBoth}</option>
                   </select>
                 </div>
               </div>
@@ -7147,13 +7200,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               {broadcastTarget === 'specific' && (
                 <div>
                   <label className="block text-xs sm:text-sm font-medium text-slate-400 mb-1.5">
-                    User Phone or Telegram Chat ID
+                    {at.broadcast.specificUserLabel}
                   </label>
                   <input
                     type="text"
                     value={broadcastSpecificUser}
                     onChange={(e) => setBroadcastSpecificUser(e.target.value)}
-                    placeholder="ለምሳሌ: 0911223344 ወይም Telegram ID..."
+                    placeholder={at.broadcast.specificUserPlaceholder}
                     className={`w-full px-4 py-3 rounded-xl text-sm border focus:outline-none ${
                       isDark
                         ? 'bg-[#14141d] border-slate-800 text-white'
@@ -7166,13 +7219,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               {broadcastTarget === 'channel' && (
                 <div className="p-3.5 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-2">
                   <label className="block text-xs sm:text-sm font-bold text-sky-300">
-                    📣 Telegram Channel / Group Username ወይም Chat ID
+                    {at.broadcast.channelLabel}
                   </label>
                   <input
                     type="text"
                     value={broadcastChannelId}
                     onChange={(e) => setBroadcastChannelId(e.target.value)}
-                    placeholder="ለምሳሌ: @SunGamesOfficial ወይም -1001234567890"
+                    placeholder="@SunGamesOfficial / -1001234567890"
                     className={`w-full px-4 py-2.5 rounded-xl text-sm border focus:outline-none ${
                       isDark
                         ? 'bg-[#14141d] border-slate-700 text-white'
@@ -7180,7 +7233,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     }`}
                   />
                   <p className="text-[11px] text-slate-400">
-                    ማሳሰቢያ፡ ቦትዎ በዚያ Channel/Group ውስጥ Admin (Post Messages ፈቃድ ያለው) መሆን አለበት።
+                    {at.broadcast.channelTip}
                   </p>
                 </div>
               )}
@@ -7188,14 +7241,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               {/* Image Upload / URL Picker for Photo + Text Telegram Post */}
               <div className="p-3.5 rounded-xl border border-indigo-500/30 bg-indigo-500/5 space-y-2.5">
                 <label className="block text-xs sm:text-sm font-bold text-indigo-300">
-                  🖼️ ምስል ያክሉ (ለምስል + ጽሑፍ Telegram Post — Optional)
+                  {at.broadcast.addImageLabel}
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="text"
                     value={broadcastImageUrl}
                     onChange={(e) => setBroadcastImageUrl(e.target.value)}
-                    placeholder="የምስል Link (https://...) ወይም ከጎን «ምስል ምረጥ» ይጫኑ"
+                    placeholder={at.broadcast.imageUrlPlaceholder}
                     className={`flex-1 px-3.5 py-2.5 rounded-xl text-xs font-mono-tabular border focus:outline-none ${
                       isDark
                         ? 'bg-[#14141d] border-slate-700 text-white'
@@ -7204,7 +7257,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   />
                   <label className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow">
                     <ImageIcon className="w-4 h-4" />
-                    <span>ምስል ምረጥ</span>
+                    <span>{at.broadcast.pickImageBtn}</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -7218,7 +7271,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           if (!rawDataUrl) return;
                           if (file.size <= 140 * 1024) {
                             setBroadcastImageUrl(rawDataUrl);
-                            showToast('🖼️ ምስሉ ገብቷል! ከጽሑፉ ጋር በ Telegram ፖስት ለማድረግ ላክ ይጫኑ።');
+                            showToast(`🖼️ ${at.broadcast.pickImageBtn} ✓`);
                             return;
                           }
                           const img = new Image();
@@ -7241,7 +7294,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             } catch {
                               setBroadcastImageUrl(rawDataUrl);
                             }
-                            showToast('🖼️ ምስሉ ገብቷል! ከጽሑፉ ጋር በ Telegram ፖስት ለማድረግ ላክ ይጫኑ።');
+                            showToast(`🖼️ ${at.broadcast.pickImageBtn} ✓`);
                           };
                           img.onerror = () => setBroadcastImageUrl(rawDataUrl);
                           img.src = rawDataUrl;
@@ -7256,7 +7309,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       onClick={() => setBroadcastImageUrl('')}
                       className="px-3 py-2.5 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white text-xs font-bold cursor-pointer shrink-0"
                     >
-                      አጥፋ
+                      {at.common.delete}
                     </button>
                   )}
                 </div>
@@ -7264,7 +7317,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 {(broadcastImageUrl || broadcastTitle || broadcastMessage) && (
                   <div className="rounded-xl overflow-hidden border border-slate-700/80 bg-[#0d111a] p-2.5 space-y-2 max-w-md">
                     <div className="text-[10px] font-black uppercase tracking-wider text-sky-400">
-                      Telegram Post Preview
+                      {at.broadcast.previewLabel}
                     </div>
                     {broadcastImageUrl && (
                       <img
@@ -7287,13 +7340,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
               <div>
                 <label className="block text-xs sm:text-sm font-medium text-slate-400 mb-1.5">
-                  Title / ርዕስ (Optional)
+                  {at.broadcast.titleOptionalLabel}
                 </label>
                 <input
                   type="text"
                   value={broadcastTitle}
                   onChange={(e) => setBroadcastTitle(e.target.value)}
-                  placeholder="ምሳሌ: ☀️ የ Sun Games ልዩ ማስታወቂያ"
+                  placeholder={at.broadcast.titleOptionalPlaceholder}
                   className={`w-full px-4 py-3 rounded-xl text-sm border focus:outline-none ${
                     isDark
                       ? 'bg-[#14141d] border-slate-800 text-white'
@@ -7304,13 +7357,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
               <div>
                 <label className="block text-xs sm:text-sm font-medium text-slate-400 mb-1.5">
-                  Message / Caption (ከምስሉ ስር ወይም ብቻውን የሚላክ ጽሑፍ)
+                  {at.broadcast.messageLabel}
                 </label>
                 <textarea
                   rows={5}
                   value={broadcastMessage}
                   onChange={(e) => setBroadcastMessage(e.target.value)}
-                  placeholder="የሚያስተላልፉትን መልዕክት እዚህ ይጻፉ..."
+                  placeholder={at.broadcast.messagePlaceholder}
                   className={`w-full px-4 py-3 rounded-xl text-sm border focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
                     isDark
                       ? 'bg-[#14141d] border-slate-800 text-white placeholder-slate-500'
@@ -7326,10 +7379,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               className="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-sm cursor-pointer shadow-lg shadow-indigo-600/25 transition-colors disabled:opacity-50"
             >
               {isSendingBroadcast
-                ? 'Sending...'
+                ? at.broadcast.sendingBtn
                 : broadcastImageUrl
-                ? '🖼️ በ Telegram (ምስል + ጽሑፍ) ፖስት አድርግ'
-                : '📢 በ App እና Telegram ላክ (Send Broadcast)'}
+                ? at.broadcast.sendPhotoPostBtn
+                : at.broadcast.sendBroadcastBtn}
             </button>
           </form>
         </div>
@@ -7343,10 +7396,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-xs space-y-1.5">
             <div className="font-black text-amber-300 flex items-center gap-2">
               <Shield className="w-4 h-4" />
-              <span>🛡️ የኤጀንት አድሚን ጥበቃ (Strict Main Security & System Lock)</span>
+              <span>{at.agents.securityTitle}</span>
             </div>
             <p className="text-slate-300 leading-relaxed">
-              እዚህ ለሌሎች ኤጀንቶች የተለየ Admin መለያ (Username፣ Password እና PIN) በፈለጉት ፈቃድ (Permissions) መፍጠር ይችላሉ። ኤጀንቶች ዋናውን Admin Password/PIN፣ Settings፣ ቦነስ፣ Webhook Secret፣ Render Cloud፣ Bot Token እና የጨዋታ መደበቂያን ፈጽሞ ማየትም ሆነ መንካት አይችሉም።
+              {at.agents.securityDesc}
             </p>
           </div>
 
@@ -7359,7 +7412,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs sm:text-sm font-black text-sky-400 flex items-center gap-2">
                 <Globe className="w-4 h-4" />
-                <span>🌐 ኤጀንቶች የሚገቡበት የዌብ አድራሻ (Agent Login Web URL)</span>
+                <span>{at.agents.webUrlTitle}</span>
               </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
@@ -7369,9 +7422,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 const currentAgentUrl = `${currentOrigin}/#agent`;
                 const liveAgentUrl = `${(renderAppUrl || 'https://sun-bingo-faap.onrender.com').replace(/\/$/, '')}/#agent`;
                 const items = [
-                  { label: 'አሁን ያለው ሊንክ (Current App Agent URL)፦', url: currentAgentUrl },
+                  { label: at.agents.currentUrlLabel, url: currentAgentUrl },
                   ...(liveAgentUrl !== currentAgentUrl
-                    ? [{ label: 'ዋናው Live ሊንክ (Production Agent URL)፦', url: liveAgentUrl }]
+                    ? [{ label: at.agents.liveUrlLabel, url: liveAgentUrl }]
                     : []),
                 ];
                 return items.map((item) => (
@@ -7390,12 +7443,12 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         type="button"
                         onClick={() => {
                           navigator.clipboard.writeText(item.url).catch(() => {});
-                          showToast('✅ የኤጀንት መግቢያ ዌብ ሊንክ ኮፒ ተደርጓል!');
+                          showToast(`✅ ${at.common.copied}`);
                         }}
                         className="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-black text-[11px] cursor-pointer flex items-center gap-1 shrink-0"
                       >
                         <Copy className="w-3 h-3" />
-                        <span>Copy</span>
+                        <span>{at.common.copy}</span>
                       </button>
                     </div>
                   </div>
@@ -7403,7 +7456,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               })()}
             </div>
             <p className="text-[11px] text-slate-400">
-              ኤጀንቱ ከላይ ያለውን ሊንክ (ወይም በመጨረሻው <code>/#agent</code> ወይም <code>/#admin0923</code>) በBrowser ከከፈተ በኋላ በተሰጠው <b>Username & Password</b> (ወይም <b>PIN</b>) ይገባል።
+              {at.agents.webUrlHint}
             </p>
           </div>
 
@@ -7466,7 +7519,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           >
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <h3 className="text-sm sm:text-base font-black text-amber-400">
-                ➕ አዲስ የኤጀንት አድሚን ፍጠር (Create Agent Admin)
+                {at.agents.createTitle}
               </h3>
               <button
                 type="button"
@@ -7474,21 +7527,21 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isLoadingAgents ? 'animate-spin' : ''}`} />
-                <span>አድስ</span>
+                <span>{at.common.refresh}</span>
               </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                  የኤጀንት ስም (Display Name)፦
+                  {at.agents.displayNameLabel}
                 </label>
                 <input
                   type="text"
                   required
                   value={agentNameInput}
                   onChange={(e) => setAgentNameInput(e.target.value)}
-                  placeholder="ምሳሌ፦ Abebe Agent"
+                  placeholder={at.agents.displayNamePlaceholder}
                   className={`w-full px-3 py-2.5 rounded-xl text-xs border ${
                     isDark ? 'bg-[#14141d] border-slate-800 text-white' : 'bg-slate-50 border-slate-300'
                   }`}
@@ -7496,7 +7549,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                  መለያ ስም (Username)፦
+                  {at.agents.usernameLabel}
                 </label>
                 <input
                   type="text"
@@ -7504,7 +7557,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   autoComplete="off"
                   value={agentUsernameInput}
                   onChange={(e) => setAgentUsernameInput(e.target.value)}
-                  placeholder="ምሳሌ፦ abebe01"
+                  placeholder={at.agents.usernamePlaceholder}
                   className={`w-full px-3 py-2.5 rounded-xl text-xs font-mono-tabular border ${
                     isDark ? 'bg-[#14141d] border-slate-800 text-white' : 'bg-slate-50 border-slate-300'
                   }`}
@@ -7512,7 +7565,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                  የይለፍ ቃል (Password)፦
+                  {at.agents.passwordLabel}
                 </label>
                 <input
                   type="password"
@@ -7520,7 +7573,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   autoComplete="new-password"
                   value={agentPasswordInput}
                   onChange={(e) => setAgentPasswordInput(e.target.value)}
-                  placeholder="ቢያንስ 4 ቁምፊ"
+                  placeholder={at.agents.passwordPlaceholder}
                   className={`w-full px-3 py-2.5 rounded-xl text-xs font-mono-tabular border ${
                     isDark ? 'bg-[#14141d] border-slate-800 text-white' : 'bg-slate-50 border-slate-300'
                   }`}
@@ -7528,7 +7581,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                  ፈጣን PIN (አማራጭ)፦
+                  {at.agents.pinLabel}
                 </label>
                 <input
                   type="password"
@@ -7536,7 +7589,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   autoComplete="new-password"
                   value={agentPinInput}
                   onChange={(e) => setAgentPinInput(e.target.value)}
-                  placeholder="አማራጭ (ለምሳሌ 4545)"
+                  placeholder={at.agents.pinPlaceholder}
                   className={`w-full px-3 py-2.5 rounded-xl text-xs font-mono-tabular border ${
                     isDark ? 'bg-[#14141d] border-slate-800 text-white' : 'bg-slate-50 border-slate-300'
                   }`}
@@ -7546,19 +7599,19 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
             <div className="space-y-2">
               <div className="text-xs font-black text-slate-300">
-                የተፈቀዱ ስራዎች (Allowed Permissions)፦
+                {at.agents.allowedPermsLabel}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                 {(
                   [
-                    { key: 'canApproveDeposits', label: '💵 ገቢ ማጽደቅ / በካሽ ገቢ (Deposits)' },
-                    { key: 'canApproveWithdrawals', label: '💸 ወጪ ማጽደቅ (Withdrawals)' },
-                    { key: 'canManageBanks', label: '🏦 የራሱ ባንክ አካውንት (Own Bank)' },
-                    { key: 'canViewWebhook', label: '📱 Webhook ማየት እና ማረጋገጥ' },
-                    { key: 'canManageUsers', label: '👥 ተጫዋቾች ማስተዳደር (Users & Block)' },
-                    { key: 'canControlGames', label: '🎮 ጨዋታዎችን መቆጣጠር (Game Control)' },
-                    { key: 'canBroadcast', label: '📢 መልዕክት መላክ (Broadcast)' },
-                    { key: 'canManageBanners', label: '🖼️ ማስታወቂያ ባነር (Ads / Banners)' },
+                    { key: 'canApproveDeposits', label: at.agents.permDeposits },
+                    { key: 'canApproveWithdrawals', label: at.agents.permWithdrawals },
+                    { key: 'canManageBanks', label: at.agents.permBanks },
+                    { key: 'canViewWebhook', label: at.agents.permWebhook },
+                    { key: 'canManageUsers', label: at.agents.permUsers },
+                    { key: 'canControlGames', label: at.agents.permGames },
+                    { key: 'canBroadcast', label: at.agents.permBroadcast },
+                    { key: 'canManageBanners', label: at.agents.permBanners },
                   ] as const
                 ).map((perm) => {
                   const checked = Boolean(agentPermsInput[perm.key]);
@@ -7598,7 +7651,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
-                <span>{isCreatingAgent ? 'በመፍጠር ላይ...' : 'ኤጀንት አድሚን ፍጠር'}</span>
+                <span>{isCreatingAgent ? at.agents.creatingBtn : at.agents.createAgentBtn}</span>
               </button>
             </div>
           </form>
@@ -7612,26 +7665,26 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             }`}
           >
             <h3 className="text-sm sm:text-base font-black">
-              የተመዘገቡ ኤጀንቶች ({agentAdmins.length})
+              {at.agents.listTitle(agentAdmins.length)}
             </h3>
 
             {agentAdmins.length === 0 ? (
               <div className="text-xs text-slate-400 py-6 text-center">
-                ገና የተፈጠረ የኤጀንት አድሚን የለም። ከላይ ያለውን ቅጽ በመሙላት መፍጠር ይችላሉ።
+                {at.agents.emptyAgents}
               </div>
             ) : (
               <div className="space-y-3">
                 {agentAdmins.map((ag) => {
                   const isEditing = editingAgentId === ag.id;
                   const permLabels: { key: keyof AgentAdminPermissions; text: string }[] = [
-                    { key: 'canApproveDeposits', text: 'Deposits' },
-                    { key: 'canApproveWithdrawals', text: 'Withdrawals' },
-                    { key: 'canManageBanks', text: 'Own Bank' },
-                    { key: 'canViewWebhook', text: 'Webhook' },
-                    { key: 'canManageUsers', text: 'Users' },
-                    { key: 'canControlGames', text: 'Games' },
-                    { key: 'canBroadcast', text: 'Broadcast' },
-                    { key: 'canManageBanners', text: 'Banners' },
+                    { key: 'canApproveDeposits', text: at.agents.shortPermDeposits },
+                    { key: 'canApproveWithdrawals', text: at.agents.shortPermWithdrawals },
+                    { key: 'canManageBanks', text: at.agents.shortPermBanks },
+                    { key: 'canViewWebhook', text: at.agents.shortPermWebhook },
+                    { key: 'canManageUsers', text: at.agents.shortPermUsers },
+                    { key: 'canControlGames', text: at.agents.shortPermGames },
+                    { key: 'canBroadcast', text: at.agents.shortPermBroadcast },
+                    { key: 'canManageBanners', text: at.agents.shortPermBanners },
                   ];
                   return (
                     <div
@@ -7654,11 +7707,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                                   : 'bg-rose-500/20 text-rose-400 border-rose-500/40'
                               }`}
                             >
-                              {ag.isActive ? '🟢 Active' : '🔴 Disabled'}
+                              {ag.isActive ? `🟢 ${at.common.active}` : `🔴 ${at.common.disabled}`}
                             </span>
                             {ag.hasPin && (
                               <span className="px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold">
-                                📌 PIN Active
+                                {at.agents.pinActiveBadge}
                               </span>
                             )}
                           </div>
@@ -7676,7 +7729,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           </div>
                           {ag.lastLoginAt && (
                             <div className="text-[11px] text-slate-400">
-                              መጨረሻ የገባበት፦ {new Date(ag.lastLoginAt).toLocaleString()}
+                              {at.agents.lastLoginPrefix} {new Date(ag.lastLoginAt).toLocaleString()}
                             </div>
                           )}
                         </div>
@@ -7689,14 +7742,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                                 typeof window !== 'undefined'
                                   ? window.location.origin
                                   : renderAppUrl || 'https://sun-bingo-faap.onrender.com';
-                              const txt = `🔗 የኤጀንት መግቢያ ሊንክ: ${base}/#agent\n👤 Username: ${ag.username}`;
+                              const txt = `${base}/#agent\nUsername: ${ag.username}`;
                               navigator.clipboard.writeText(txt).catch(() => {});
-                              showToast(`📋 የ ${ag.name} መግቢያ ሊንክ እና Username ኮፒ ተደርጓል!`);
+                              showToast(`📋 ${ag.name} — ${at.common.copied}`);
                             }}
                             className="px-2.5 py-1.5 rounded-xl bg-sky-600/20 hover:bg-sky-600 text-sky-300 hover:text-white border border-sky-500/40 text-xs font-bold cursor-pointer flex items-center gap-1"
                           >
                             <Copy className="w-3 h-3" />
-                            <span>ሊንክ ኮፒ</span>
+                            <span>{at.agents.copyLinkBtn}</span>
                           </button>
                           <button
                             type="button"
@@ -7712,8 +7765,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                                   setAgentAdmins(d.agents);
                                   showToast(
                                     !ag.isActive
-                                      ? `✅ ${ag.name} ተከፍቷል (Active)!`
-                                      : `🚫 ${ag.name} ታግዷል (Disabled)!`
+                                      ? `✅ ${ag.name} — ${at.common.active}`
+                                      : `🚫 ${ag.name} — ${at.common.disabled}`
                                   );
                                 }
                               } catch {}
@@ -7724,7 +7777,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                                 : 'bg-emerald-600 hover:bg-emerald-500 text-white'
                             }`}
                           >
-                            {ag.isActive ? 'አግድ (Disable)' : 'ፍቀድ (Enable)'}
+                            {ag.isActive ? at.agents.disableBtn : at.agents.enableBtn}
                           </button>
 
                           <button
@@ -7744,7 +7797,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             className="px-3 py-1.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/40 text-xs font-bold cursor-pointer flex items-center gap-1"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
-                            <span>{isEditing ? 'ዝጋ' : 'አስተካክል'}</span>
+                            <span>{isEditing ? at.common.close : at.common.edit}</span>
                           </button>
 
                           {confirmDeleteAgentId === ag.id ? (
@@ -7761,20 +7814,20 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                                     if (res.ok && d?.ok && Array.isArray(d.agents)) {
                                       setAgentAdmins(d.agents);
                                       setConfirmDeleteAgentId(null);
-                                      showToast(`🗑️ ኤጀንት ${ag.name} ተሰርዟል!`);
+                                      showToast(`🗑️ ${ag.name}`);
                                     }
                                   } catch {}
                                 }}
                                 className="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black cursor-pointer"
                               >
-                                አዎ ሰርዝ
+                                {at.common.yesDelete}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteAgentId(null)}
                                 className="px-2 py-1.5 rounded-xl bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
                               >
-                                ተው
+                                {at.common.cancelShort}
                               </button>
                             </div>
                           ) : (
@@ -7784,7 +7837,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                               className="px-2.5 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white border border-rose-500/40 text-xs font-bold cursor-pointer flex items-center gap-1"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
-                              <span>ሰርዝ</span>
+                              <span>{at.common.delete}</span>
                             </button>
                           )}
                         </div>
@@ -7815,16 +7868,16 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                               });
                               const d = await res.json().catch(() => null);
                               if (!res.ok || !d?.ok) {
-                                showToast(`❌ ${d?.error || 'ማስተካከል አልተቻለም'}`);
+                                showToast(`❌ ${d?.error || 'Failed'}`);
                                 return;
                               }
                               if (Array.isArray(d.agents)) {
                                 setAgentAdmins(d.agents);
                               }
                               setEditingAgentId(null);
-                              showToast(`✅ የኤጀንት ${editAgentName.trim()} መረጃ ተዘምኗል!`);
+                              showToast(`✅ ${editAgentName.trim()}`);
                             } catch {
-                              showToast('❌ ከሰርቨር ጋር መገናኘት አልተቻለም!');
+                              showToast(at.common.serverConnError);
                             } finally {
                               setIsSavingAgentEdit(false);
                             }
@@ -7837,7 +7890,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                               required
                               value={editAgentName}
                               onChange={(e) => setEditAgentName(e.target.value)}
-                              placeholder="ስም"
+                              placeholder={at.agents.displayNameLabel}
                               className="px-3 py-2 rounded-xl text-xs bg-[#1c1c28] border border-slate-700 text-white"
                             />
                             <input
@@ -7853,7 +7906,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                               autoComplete="new-password"
                               value={editAgentPassword}
                               onChange={(e) => setEditAgentPassword(e.target.value)}
-                              placeholder="አዲስ Password (አማራጭ)"
+                              placeholder={at.agents.newPassPlaceholder}
                               className="px-3 py-2 rounded-xl text-xs font-mono-tabular bg-[#1c1c28] border border-slate-700 text-white"
                             />
                             <input
@@ -7861,7 +7914,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                               autoComplete="new-password"
                               value={editAgentPin}
                               onChange={(e) => setEditAgentPin(e.target.value)}
-                              placeholder="አዲስ PIN (አማራጭ)"
+                              placeholder={at.agents.newPinPlaceholder}
                               className="px-3 py-2 rounded-xl text-xs font-mono-tabular bg-[#1c1c28] border border-slate-700 text-white"
                             />
                           </div>
@@ -7869,14 +7922,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                             {(
                               [
-                                { key: 'canApproveDeposits', label: '💵 ገቢ ማጽደቅ' },
-                                { key: 'canApproveWithdrawals', label: '💸 ወጪ ማጽደቅ' },
-                                { key: 'canManageBanks', label: '🏦 የራሱ ባንክ' },
-                                { key: 'canViewWebhook', label: '📱 Webhook ማየት/ማረጋገጥ' },
-                                { key: 'canManageUsers', label: '👥 ተጫዋቾች' },
-                                { key: 'canControlGames', label: '🎮 ጨዋታ መቆጣጠሪያ' },
-                                { key: 'canBroadcast', label: '📢 መልዕክት መላክ' },
-                                { key: 'canManageBanners', label: '🖼️ ማስታወቂያ ባነር' },
+                                { key: 'canApproveDeposits', label: at.agents.shortPermDeposits },
+                                { key: 'canApproveWithdrawals', label: at.agents.shortPermWithdrawals },
+                                { key: 'canManageBanks', label: at.agents.shortPermBanks },
+                                { key: 'canViewWebhook', label: at.agents.shortPermWebhook },
+                                { key: 'canManageUsers', label: at.agents.shortPermUsers },
+                                { key: 'canControlGames', label: at.agents.shortPermGames },
+                                { key: 'canBroadcast', label: at.agents.shortPermBroadcast },
+                                { key: 'canManageBanners', label: at.agents.shortPermBanners },
                               ] as const
                             ).map((perm) => (
                               <label
@@ -7905,14 +7958,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                               onClick={() => setEditingAgentId(null)}
                               className="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer"
                             >
-                              ተው
+                              {at.common.cancelShort}
                             </button>
                             <button
                               type="submit"
                               disabled={isSavingAgentEdit}
                               className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer disabled:opacity-60"
                             >
-                              {isSavingAgentEdit ? 'በማስቀመጥ ላይ...' : 'ለውጡን አስቀምጥ'}
+                              {isSavingAgentEdit ? at.common.saving : at.agents.saveEditBtn}
                             </button>
                           </div>
                         </form>
@@ -7941,7 +7994,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           >
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <h3 className="text-sm sm:text-base font-black text-sky-400">
-                🤖 Telegram Bot Connection (@BotFather Token)
+                {at.settings.tgBotTitle}
               </h3>
               <span
                 className={`text-[11px] font-black px-2.5 py-1 rounded-lg border ${
@@ -7951,13 +8004,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 }`}
               >
                 {tgBotStatus && tgBotStatus.activeCount > 0
-                  ? `🟢 Connected: @${tgBotStatus.bots[0]}`
-                  : '🔴 Not Connected (Token ያስገቡ)'}
+                  ? at.settings.tgConnected(tgBotStatus.bots[0])
+                  : at.settings.tgNotConnected}
               </span>
             </div>
             {tgBotStatus?.details?.[0]?.lastError && (
               <div className="text-[11px] text-rose-400 font-semibold">
-                ⚠️ Telegram Status: {tgBotStatus.details[0].lastError}
+                {at.settings.tgStatusPrefix} {tgBotStatus.details[0].lastError}
               </div>
             )}
             <div className="flex flex-col sm:flex-row gap-2">
@@ -7975,22 +8028,22 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 onClick={async () => {
                   const val = tgTokenInput.trim();
                   if (!val || !val.includes(':')) {
-                    showToast('❌ ትክክለኛ የቴሌግራም Bot Token ያስገቡ!');
+                    showToast('❌ Invalid Telegram Bot Token');
                     return;
                   }
-                  showToast('⏳ ከቴሌግራም ቦት ጋር በመገናኘት ላይ...');
+                  showToast('⏳...');
                   const res = await connectTelegramBotEverywhere(val);
                   refreshTelegramBotStatus();
                   showToast(res.message);
                 }}
                 className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs cursor-pointer"
               >
-                Connect Bot
+                {at.settings.connectBotBtn}
               </button>
               <button
                 type="button"
                 onClick={async () => {
-                  showToast('⏳ የቴሌግራም ቦት በማቋረጥ ላይ...');
+                  showToast('⏳...');
                   const res = await disconnectTelegramBotEverywhere();
                   setTgTokenInput('');
                   refreshTelegramBotStatus();
@@ -7998,7 +8051,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 }}
                 className="px-4 py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-400 border border-rose-500/40 font-black text-xs cursor-pointer"
               >
-                Disconnect Bot
+                {at.settings.disconnectBotBtn}
               </button>
             </div>
           </div>
@@ -8014,10 +8067,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div>
                 <h3 className="text-sm sm:text-base font-black text-amber-400">
-                  🔒 የአድሚን መለያ፣ Password እና PIN መቀየሪያ (Change Admin Security)
+                  {at.settings.securityTitle}
                 </h3>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  የአሁኑን Password ወይም PIN በማስገባት አዲስ Username፣ Password እና PIN መቀየር ይችላሉ።
+                  {at.settings.securitySub}
                 </p>
               </div>
               <button
@@ -8028,7 +8081,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 }`}
               >
                 {showSecurityFields ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                <span>{showSecurityFields ? 'ደብቅ' : 'አሳይ'}</span>
+                <span>{showSecurityFields ? at.common.hide : at.common.show}</span>
               </button>
             </div>
 
@@ -8042,23 +8095,23 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 const pinVal = newAdminPin.trim();
 
                 if (!cur) {
-                  showToast('❌ መጀመሪያ የአሁኑን PIN ወይም Password ያስገቡ!');
+                  showToast(`❌ ${at.settings.currentCredLabel}`);
                   return;
                 }
                 if (!u && !pw && !pinVal) {
-                  showToast('❌ እባክዎ ቢያንስ Username፣ አዲስ Password ወይም አዲስ PIN ያስገቡ!');
+                  showToast('❌ Missing fields');
                   return;
                 }
                 if (u && u.length < 3) {
-                  showToast('❌ መለያ ስም (Username) ቢያንስ 3 ፊደላት መሆን አለበት!');
+                  showToast('❌ Username min 3');
                   return;
                 }
                 if (pw && pw.length < 4) {
-                  showToast('❌ አዲስ Password ቢያንስ 4 ቁምፊ መሆን አለበት!');
+                  showToast('❌ Password min 4');
                   return;
                 }
                 if (pinVal && pinVal.length < 4) {
-                  showToast('❌ አዲስ PIN ቢያንስ 4 አሃዝ መሆን አለበት!');
+                  showToast('❌ PIN min 4');
                   return;
                 }
 
@@ -8076,7 +8129,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   });
                   const data = await res.json().catch(() => null);
                   if (!res.ok || !data?.ok) {
-                    showToast(data?.error || '❌ መቀየር አልተቻለም!');
+                    showToast(data?.error || '❌ Failed');
                     return;
                   }
                   setCurrentAdminCredential('');
@@ -8084,9 +8137,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   setNewAdminPassword('');
                   setNewAdminPin('');
                   setShowSecurityFields(false);
-                  showToast('✅ የአድሚን መለያ፣ Password እና PIN በተሳካ ሁኔታ ተቀይሯል!');
+                  showToast('✅ Updated!');
                 } catch {
-                  showToast('❌ ከሰርቨር ጋር መገናኘት አልተቻለም!');
+                  showToast(at.common.serverConnError);
                 } finally {
                   setIsUpdatingSecurity(false);
                 }
@@ -8096,7 +8149,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    የአሁኑ PIN ወይም Password (ግዴታ)፦
+                    {at.settings.currentCredLabel}
                   </label>
                   <input
                     type={showSecurityFields ? 'text' : 'password'}
@@ -8112,14 +8165,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    አዲስ መለያ ስም / Username (አማራጭ)፦
+                    {at.settings.newUsernameLabel}
                   </label>
                   <input
                     type="text"
                     autoComplete="off"
                     value={newAdminUsername}
                     onChange={(e) => setNewAdminUsername(e.target.value)}
-                    placeholder="አዲስ Username..."
+                    placeholder={at.settings.newUsernamePlaceholder}
                     className={`w-full px-3.5 py-2.5 rounded-xl text-xs border ${
                       isDark ? 'bg-[#14141d] border-slate-800 text-white' : 'bg-slate-50 border-slate-300'
                     }`}
@@ -8127,7 +8180,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    አዲስ Password (አማራጭ)፦
+                    {at.settings.newPasswordLabel}
                   </label>
                   <input
                     type={showSecurityFields ? 'text' : 'password'}
@@ -8142,7 +8195,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    አዲስ ሚስጥር PIN (አማራጭ)፦
+                    {at.settings.newPinLabel}
                   </label>
                   <input
                     type={showSecurityFields ? 'text' : 'password'}
@@ -8164,7 +8217,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   disabled={isUpdatingSecurity}
                   className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer disabled:opacity-60"
                 >
-                  {isUpdatingSecurity ? 'በማስቀመጥ ላይ...' : '🔒 Password & PIN ቀይር'}
+                  {isUpdatingSecurity ? at.common.saving : at.settings.changeCredBtn}
                 </button>
               </div>
             </form>
@@ -8185,22 +8238,22 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 </div>
                 <div>
                   <h3 className="text-sm sm:text-base font-black text-emerald-400">
-                    🌐 onrender (Render.com) & GitHub + Cron-Job ማገናኛ
+                    {at.settings.renderCronTitle}
                   </h3>
                   <p className="text-[11px] text-slate-400">
-                    ሰርቨሩ በ Render.com ላይ 24/7 እንዳይተኛ (Keep-Alive Cron Ping) ማገናኛ
+                    {at.settings.renderCronSub}
                   </p>
                 </div>
               </div>
               <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                Connected & Ready
+                {at.settings.connectedReadyBadge}
               </span>
             </div>
 
             {/* Render App URL Setting */}
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-300">
-                የ Render መተግበሪያ ዌብሳይት URL (Render Web Service URL)፦
+                {at.settings.renderUrlLabel}
               </label>
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
@@ -8230,11 +8283,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       const data = await res.json();
                       const latency = Math.round(performance.now() - t0);
                       setPingStatus(
-                        `✅ ሰርቨሩ በንቃት እየሰራ ነው (Active)! Uptime: ${data.uptimeSeconds}s · Latency: ${latency}ms`
+                        `✅ Active! Uptime: ${data.uptimeSeconds}s · Latency: ${latency}ms`
                       );
-                      showToast('✓ የ Render Cron Ping ተሳክቷል!');
+                      showToast('✓ Ping OK!');
                     } catch (err) {
-                      setPingStatus('❌ ከሰርቨሩ ጋር መገናኘት አልተቻለም፦ ' + String(err));
+                      setPingStatus('❌ Error: ' + String(err));
                     } finally {
                       setIsPinging(false);
                     }
@@ -8242,7 +8295,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isPinging ? 'animate-spin' : ''}`} />
-                  <span>{isPinging ? 'በመፈተሽ ላይ...' : 'የቀጥታ Ping ፍተሻ (Test)'}</span>
+                  <span>{isPinging ? at.settings.pingingBtn : at.settings.testPingBtn}</span>
                 </button>
               </div>
               {pingStatus && (
@@ -8266,39 +8319,37 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             >
               <div className="font-extrabold text-amber-400 flex items-center gap-1.5">
                 <Server className="w-3.5 h-3.5" />
-                <span>ለ Render Free Tier 24/7 ንቁ የሚያደርጉ የ Cron-Job አማራጮች፦</span>
+                <span>{at.settings.cronGuideTitle}</span>
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-400 font-bold">1. የ Cron-Job.org ፒንግ ማድረጊያ URL፦</span>
+                  <span className="text-slate-400 font-bold">{at.settings.cronUrlLabel}</span>
                   <button
                     type="button"
                     onClick={() => {
                       const cronEndpoint = `${renderAppUrl.replace(/\/+$/, '')}/api/cron`;
                       if (typeof navigator !== 'undefined' && navigator.clipboard) {
                         navigator.clipboard.writeText(cronEndpoint);
-                        showToast('✓ የ Cron URL ተቀድቷል (Copied)!');
+                        showToast(`✓ ${at.common.copied}`);
                       }
                     }}
                     className="px-2 py-0.5 rounded bg-indigo-600 text-white font-bold cursor-pointer text-[10px]"
                   >
-                    Copy URL
+                    {at.settings.copyUrlBtn}
                   </button>
                 </div>
                 <div className="px-2.5 py-1.5 rounded-lg bg-black/40 border border-slate-800 font-mono-tabular text-emerald-300 select-all break-all">
                   {renderAppUrl.replace(/\/+$/, '')}/api/cron
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  👉 በ <strong>cron-job.org</strong> ወይም <strong>UptimeRobot</strong> ላይ አካውንት ከፍተው ይሄን URL በየ <strong>5 ወይም 10 ደቂቃ</strong> እንዲጠራ (HTTP GET) ያድርጉት። Render ፈጽሞ አይተኛም!
+                  {at.settings.cronDesc}
                 </p>
               </div>
 
               <div className="pt-2 border-t border-slate-800/80 space-y-1 text-[11px] text-slate-300">
-                <div className="font-bold text-sky-400">2. የ GitHub Actions አውቶማቲክ Cron (የተዘጋጀ)፦</div>
-                <p>
-                  በፕሮጀክቱ ውስጥ <code>.github/workflows/render-keepalive.yml</code> ፋይል ተዘጋጅቷል፤ ፕሮጀክቱን ወደ GitHub ሲገፉት በየ 10 ደቂቃው በራሱ Render ን ፒንግ እያደረገ ያነቃዋል!
-                </p>
+                <div className="font-bold text-sky-400">{at.settings.ghActionsTitle}</div>
+                <p>{at.settings.ghActionsDesc}</p>
               </div>
 
               <div className="pt-2 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">

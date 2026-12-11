@@ -2530,7 +2530,15 @@ export const RegularBingoStandaloneApp: React.FC<RegularBingoStandaloneAppProps>
             {onSwitchToFastApp && (
               <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-black text-amber-400">🛡️ ልዩ ቢንጎ Admin</span>
+                  <span className="text-xs font-black text-amber-400">
+                    {language === 'ti'
+                      ? '🛡️ ፍሉይ ቢንጎ ኣድሚን'
+                      : language === 'om'
+                      ? '🛡️ Bulchaa Biingoo Addaa'
+                      : language === 'en'
+                      ? '🛡️ Special Bingo Admin'
+                      : '🛡️ ልዩ ቢንጎ Admin'}
+                  </span>
                 </div>
                 <button
                   type="button"
@@ -2538,12 +2546,22 @@ export const RegularBingoStandaloneApp: React.FC<RegularBingoStandaloneAppProps>
                   className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-xs hover:from-amber-400 hover:to-amber-500 transition-all cursor-pointer shadow-sm flex items-center gap-1.5"
                 >
                   <Zap className="w-3.5 h-3.5 fill-slate-950" />
-                  <span>ወደ Fast Bingo Admin ቀይር ➔</span>
+                  <span>
+                    {language === 'ti'
+                      ? 'ናብ Fast Bingo ኣድሚን ቀይር ➔'
+                      : language === 'om'
+                      ? 'Gara Fast Bingo Admin jijjiiri ➔'
+                      : language === 'en'
+                      ? 'Switch to Fast Bingo Admin ➔'
+                      : 'ወደ Fast Bingo Admin ቀይር ➔'}
+                  </span>
                 </button>
               </div>
             )}
             <AdminPanelView
             isAdminAuthenticated={isAdminAuthenticated}
+            language={language}
+            onChangeLanguage={onChangeLanguage}
             onManualApproveWinner={handleManualApproveWinner}
             pendingVerificationCartelas={pendingVerificationCartelas}
             onApprovePendingClaim={handleApprovePendingClaim}

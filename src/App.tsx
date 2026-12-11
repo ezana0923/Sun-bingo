@@ -46,6 +46,7 @@ import {
   getAdminSession,
 } from './utils/realtimeRoomClient';
 import { localizeHeroAd } from './utils/adTranslations';
+import { getAdminTranslations } from './utils/adminTranslations';
 import { countPaidCartelasAcrossLocked } from './utils/cartelaBonus';
 import { BINGO_PATTERNS, FAST_BINGO_RULE_PATTERN } from './data/bingoPatterns';
 import { getRuleShortCode } from './utils/bingoEngine';
@@ -2355,28 +2356,39 @@ export default function App() {
         ) : viewMode === 'admin' ? (
           /* 2. DEDICATED ADMIN PORTAL VIEW (Strictly separated from normal player game) */
           <div className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/20 via-orange-500/10 to-amber-500/20 border border-amber-500/40">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-black">
-                  👑
-                </div>
-                <div>
-                  <h1 className="text-sm sm:text-base font-black text-amber-400">
-                    SUN GAMES — {tHub.adminControlTitle}
-                  </h1>
-                  <p className="text-xs text-slate-400">{tHub.adminControlSubtitle}</p>
-                </div>
-              </div>
+            {(() => {
+              const adminSessHeader = getAdminSession();
+              const isAgentHeader = adminSessHeader?.role === 'agent';
+              const hubT = getAdminTranslations(language).hub;
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/20 via-orange-500/10 to-amber-500/20 border border-amber-500/40">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-black">
+                      {isAgentHeader ? '🛡️' : '👑'}
+                    </div>
+                    <div>
+                      <h1 className="text-sm sm:text-base font-black text-amber-400">
+                        {isAgentHeader
+                          ? hubT.agentTitle(adminSessHeader?.name || adminSessHeader?.username || 'Agent')
+                          : `SUN GAMES — ${hubT.superAdminTitle}`}
+                      </h1>
+                      <p className="text-xs text-slate-400">
+                        {isAgentHeader ? hubT.agentSubtitle : hubT.superAdminSubtitle}
+                      </p>
+                    </div>
+                  </div>
 
-              <button
-                type="button"
-                onClick={() => setViewMode('game')}
-                className="px-4 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 hover:from-emerald-400 hover:to-teal-400 flex items-center gap-1.5 cursor-pointer shadow-md transition-all active:scale-95"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>{tHub.backToGame}</span>
-              </button>
-            </div>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('game')}
+                    className="px-4 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 hover:from-emerald-400 hover:to-teal-400 flex items-center gap-1.5 cursor-pointer shadow-md transition-all active:scale-95"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>{tHub.backToGame}</span>
+                  </button>
+                </div>
+              );
+            })()}
 
             {(() => {
               const curAdminMode: 'fast' | 'regular' =
@@ -2403,6 +2415,8 @@ export default function App() {
               return (
                 <AdminPanelView
                   isAdminAuthenticated={isAdminAuthenticated}
+                  language={language}
+                  onChangeLanguage={handleUpdateLanguage}
                   onAdminLogout={() => {
                     clearAdminSession();
                     setIsAdminAuthenticated(false);
@@ -3909,6 +3923,8 @@ export default function App() {
         isOpen={isAdminModalOpen}
         onClose={() => setIsAdminModalOpen(false)}
         isDark={isDark}
+        language={language}
+        onChangeLanguage={handleUpdateLanguage}
         isAdminAuthenticated={isAdminAuthenticated}
         onSuccess={() => {
           setIsAdminAuthenticated(true);

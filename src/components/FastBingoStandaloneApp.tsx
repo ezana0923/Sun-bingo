@@ -4486,6 +4486,8 @@ export const FastBingoStandaloneApp: React.FC<FastBingoStandaloneAppProps> = ({
             )}
             <AdminPanelView
             isAdminAuthenticated={isAdminAuthenticated}
+            language={language}
+            onChangeLanguage={setLanguage}
             onManualApproveWinner={(cartelaId) => {
               let targetCard = cartelas.find((c) => c.id === cartelaId);
               if (!targetCard) {
@@ -4532,7 +4534,11 @@ export const FastBingoStandaloneApp: React.FC<FastBingoStandaloneAppProps> = ({
               setActiveTab('game');
             }}
             onOpenAll16RulesModal={() => setIsRuleModalOpen(true)}
-            onOpenDownloadModal={() => setIsDownloadModalOpen(true)}
+            onOpenDownloadModal={() => {
+              if (getAdminSession()?.role !== 'agent') {
+                setIsDownloadModalOpen(true);
+              }
+            }}
             isFastMode={true}
             activeStakeTier={activeStakeTier}
             onSelectStakeRoom={(tier) => handleEnterStakeRoom(tier)}
@@ -5539,7 +5545,7 @@ export const FastBingoStandaloneApp: React.FC<FastBingoStandaloneAppProps> = ({
       )}
 
       {/* MODAL 3: DOWNLOAD STANDALONE FAST BINGO APP & TELEGRAM MINI APP SETUP */}
-      {isDownloadModalOpen && (
+      {isDownloadModalOpen && getAdminSession()?.role !== 'agent' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/75 backdrop-blur-sm overflow-y-auto">
           <div
             className={`w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border p-5 shadow-2xl space-y-4 ${

@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { Language } from '../types/bingo';
+import { getAdminTranslations } from '../utils/adminTranslations';
 
 interface RevenueDataPoint {
   date: string;
@@ -12,15 +14,17 @@ interface RevenueDataPoint {
 interface RevenueTrendChartProps {
   data: RevenueDataPoint[];
   isDark: boolean;
+  language?: Language;
 }
 
-export const RevenueTrendChart: React.FC<RevenueTrendChartProps> = ({ data, isDark }) => {
+export const RevenueTrendChart: React.FC<RevenueTrendChartProps> = ({ data, isDark, language }) => {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const at = getAdminTranslations(language);
 
   if (!data || data.length === 0) {
     return (
       <div className="w-full h-64 flex items-center justify-center text-xs text-slate-400">
-        ምንም የገቢ ዳታ የለም (No revenue data)
+        {at.overview.chartNoData}
       </div>
     );
   }
@@ -249,7 +253,7 @@ export const RevenueTrendChart: React.FC<RevenueTrendChartProps> = ({ data, isDa
               <div className="flex items-center justify-between gap-4">
                 <span className="flex items-center gap-1.5 text-emerald-400 font-semibold">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
-                  የተጣራ ገቢ (Net):
+                  {at.overview.chartNetRevenue}:
                 </span>
                 <span className="font-mono font-bold text-emerald-500">
                   {hoveredItem.netRevenue.toLocaleString()} ETB
@@ -258,7 +262,7 @@ export const RevenueTrendChart: React.FC<RevenueTrendChartProps> = ({ data, isDa
               <div className="flex items-center justify-between gap-4">
                 <span className="flex items-center gap-1.5 text-indigo-400 font-medium">
                   <span className="w-2 h-2 rounded-full bg-indigo-500 inline-block" />
-                  ተቀማጭ (Deposits):
+                  {at.overview.chartDeposits}:
                 </span>
                 <span className="font-mono text-indigo-400">
                   {hoveredItem.deposits.toLocaleString()} ETB
@@ -267,7 +271,7 @@ export const RevenueTrendChart: React.FC<RevenueTrendChartProps> = ({ data, isDa
               <div className="flex items-center justify-between gap-4">
                 <span className="flex items-center gap-1.5 text-amber-400 font-medium">
                   <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" />
-                  ወጪ (Withdrawals):
+                  {at.overview.chartWithdrawals}:
                 </span>
                 <span className="font-mono text-amber-400">
                   {hoveredItem.withdrawals.toLocaleString()} ETB
@@ -283,19 +287,19 @@ export const RevenueTrendChart: React.FC<RevenueTrendChartProps> = ({ data, isDa
         <div className="flex items-center gap-1.5">
           <span className="w-3 h-1 rounded bg-[#10b981]" />
           <span className={isDark ? 'text-slate-300' : 'text-slate-700'}>
-            የተጣራ ገቢ (Net Revenue)
+            {at.overview.chartNetRevenue}
           </span>
         </div>
         <div className="flex items-center gap-1.5">
           <span className="w-3 h-1 rounded bg-[#6366f1]" />
           <span className={isDark ? 'text-slate-300' : 'text-slate-700'}>
-            ተቀማጭ (Deposits)
+            {at.overview.chartDeposits}
           </span>
         </div>
         <div className="flex items-center gap-1.5">
           <span className="w-3 h-1 rounded bg-[#f59e0b]" />
           <span className={isDark ? 'text-slate-300' : 'text-slate-700'}>
-            ወጪ (Withdrawals)
+            {at.overview.chartWithdrawals}
           </span>
         </div>
       </div>

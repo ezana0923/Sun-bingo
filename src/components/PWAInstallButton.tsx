@@ -30,6 +30,28 @@ const PWA_LABELS: Record<
     closeBtn: string;
     readySub: string;
     tapInstallBtn: string;
+    cardTitle: string;
+    installedBadge: string;
+    apkReadyBadge: string;
+    cardDesc: string;
+    downloadApkBtn: string;
+    moreOptionsBtn: string;
+    modalTitle: string;
+    apkDownloadingStatus: string;
+    step1Header: string;
+    ready100: string;
+    downloadApkModalBtn: string;
+    downloadingHtmlBtn: string;
+    downloadedAgainBtn: string;
+    downloadFullFileBtn: string;
+    shareFileBtn: string;
+    step2Header: string;
+    copiedShort: string;
+    copyLinkBtn: string;
+    chromeStep1: string;
+    chromeStep2Prefix: string;
+    chromeStep2Bold: string;
+    chromeStep2Suffix: string;
   }
 > = {
   am: {
@@ -38,6 +60,28 @@ const PWA_LABELS: Record<
     closeBtn: 'ዝጋ',
     readySub: 'ሁሉም ነገሩ ያለቀ — በአንድ ንክኪ የሚጫን',
     tapInstallBtn: '📲 አሁኑኑ ስልኬ ላይ ጫን',
+    cardTitle: '📲 የ Android ስልክ መተግበሪያ (Ezi-Bingo.apk)',
+    installedBadge: 'ስልክዎ ላይ ተጭኗል',
+    apkReadyBadge: 'Native APK Ready',
+    cardDesc: 'ሙሉውን የአንድሮይድ መተግበሪያ (Ezi-Bingo.apk ከ75ቱም የቢንጎ ድምፆች ጋር) በቀጥታ ስልክዎ ላይ አውርደው ይጫኑ!',
+    downloadApkBtn: '📲 Download APK',
+    moreOptionsBtn: 'ተጨማሪ አማራጮች',
+    modalTitle: 'Ezi Bingo — ሙሉ የ Android መተግበሪያ',
+    apkDownloadingStatus: '✅ ሙሉው የ Android አፕ (Ezi-Bingo.apk) እየወረደ ነው! ሲጨርስ የወረደውን Ezi-Bingo.apk ፋይል ነክተው "Install" ይበሉት!',
+    step1Header: '1. ያለቀለትን ሙሉ የ Android አፕ አውርድ / ጫን',
+    ready100: '100% Ready',
+    downloadApkModalBtn: '📲 Download APK — Ezi-Bingo.apk አውርድና ጫን',
+    downloadingHtmlBtn: 'ሙሉውን አፕ በማውረድ ላይ...',
+    downloadedAgainBtn: '✓ ወርዷል! ድጋሚ አውርድ',
+    downloadFullFileBtn: '📥 ሙሉውን የ Android አፕ ፋይል አውርድ',
+    shareFileBtn: 'በቴሌግራም / ዋትስአፕ / ብሉቱዝ ለሌላ ስልክ ላክ',
+    step2Header: '2. በስልክዎ Chrome ላይ በቀጥታ ለመጫን፦',
+    copiedShort: 'ኮፒ ሆኗል!',
+    copyLinkBtn: 'ሊንክ Copy',
+    chromeStep1: 'ከላይ ያለውን ሊንክ በ Android ስልክዎ Chrome ይክፈቱ።',
+    chromeStep2Prefix: 'ከላይ በቀኝ ጥግ',
+    chromeStep2Bold: '⋮ (3 ነጥብ) → "Install app"',
+    chromeStep2Suffix: 'ይበሉት፤ ወዲያውኑ ስልክዎ ላይ ይጫናል!',
   },
   ti: {
     installBtn: '📲 መተግበሪ ጽዓን',
@@ -45,6 +89,28 @@ const PWA_LABELS: Record<
     closeBtn: 'ዕጸው',
     readySub: 'ኩሉ ዝተዳለወ — ብሓንቲ ንኽኪ ዝጽዓን',
     tapInstallBtn: '📲 ሕጂ ኣብ ስልከይ ጽዓን',
+    cardTitle: '📲 ናይ Android ስልኪ መተግበሪ (Ezi-Bingo.apk)',
+    installedBadge: 'ኣብ ስልክኹም ተጻዒኑ ኣሎ',
+    apkReadyBadge: 'Native APK Ready',
+    cardDesc: 'ምሉእ ናይ ኣንድሮይድ መተግበሪ (Ezi-Bingo.apk ምስ 75 ድምጽታት ቢንጎ) ብቐጥታ ኣብ ስልክኹም ኣውሪድኩም ጽዓኑ!',
+    downloadApkBtn: '📲 Download APK',
+    moreOptionsBtn: 'ተወሳኺ ኣማራጺታት',
+    modalTitle: 'Ezi Bingo — ምሉእ ናይ Android መተግበሪ',
+    apkDownloadingStatus: '✅ ምሉእ ናይ Android ኣፕ (Ezi-Bingo.apk) ይወርድ ኣሎ! ምስ ወደአ Ezi-Bingo.apk ጠዊቕኩም "Install" በሉ!',
+    step1Header: '1. ዝተዳለወ ምሉእ ናይ Android ኣፕ ኣውርድ / ጽዓን',
+    ready100: '100% ድሉው',
+    downloadApkModalBtn: '📲 Download APK — Ezi-Bingo.apk ኣውርድን ጽዓንን',
+    downloadingHtmlBtn: 'ምሉእ ኣፕ ይወርድ ኣሎ...',
+    downloadedAgainBtn: '✓ ወሪዱ! ደጊምካ ኣውርድ',
+    downloadFullFileBtn: '📥 ምሉእ ናይ Android ኣፕ ፋይል ኣውርድ',
+    shareFileBtn: 'ብቴሌግራም / ዋትስኣፕ / ብሉቱዝ ንኻልእ ስልኪ ስደድ',
+    step2Header: '2. ኣብ Chrome ስልክኹም ብቐጥታ ንምጽዓን፦',
+    copiedShort: 'ኮፒ ኮይኑ!',
+    copyLinkBtn: 'ሊንክ Copy',
+    chromeStep1: 'ነቲ ኣብ ላዕሊ ዘሎ ሊንክ ኣብ Chrome ስልክኹም ክፈቱ።',
+    chromeStep2Prefix: 'ኣብ ላዕሊ የማናይ ኩርናዕ',
+    chromeStep2Bold: '⋮ (3 ነጥቢ) → "Install app"',
+    chromeStep2Suffix: 'ጠውቑ፤ ብቕጽበት ኣብ ስልክኹም ይጽዓን!',
   },
   om: {
     installBtn: '📲 Appilikeeshinii Feʼi',
@@ -52,6 +118,28 @@ const PWA_LABELS: Record<
     closeBtn: 'Cufi',
     readySub: 'Hundi qophaaʼeera — tuqaalee tokkoon feʼama',
     tapInstallBtn: '📲 Amma Bilbila Koo Irratti Feʼi',
+    cardTitle: '📲 Appilikeeshinii Bilbila Android (Ezi-Bingo.apk)',
+    installedBadge: 'Bilbila Keessan Irratti Feʼameera',
+    apkReadyBadge: 'Native APK Ready',
+    cardDesc: 'Appii Android guutuu (Ezi-Bingo.apk sagaleewwan biingoo 75 waliin) kallattiin bilbila keessan irratti buufachuun feʼaa!',
+    downloadApkBtn: '📲 Download APK',
+    moreOptionsBtn: 'Filannoowwan Dabalataa',
+    modalTitle: 'Ezi Bingo — Appii Android Guutuu',
+    apkDownloadingStatus: '✅ Appiin Android guutuu (Ezi-Bingo.apk) buʼaa jira! Yeroo xumuru faayilii Ezi-Bingo.apk tuquun "Install" jedhaa!',
+    step1Header: '1. Appii Android Guutuu Qophaaʼe Buufadhu / Feʼi',
+    ready100: '100% Qophaaʼaa',
+    downloadApkModalBtn: '📲 Download APK — Ezi-Bingo.apk Buufadhuu Feʼi',
+    downloadingHtmlBtn: 'Appii guutuu buusaa jira...',
+    downloadedAgainBtn: '✓ Buʼeera! Irra Deebiʼii Buusi',
+    downloadFullFileBtn: '📥 Faayilii Appii Android Guutuu Buusi',
+    shareFileBtn: 'Telegram / WhatsApp / Bluetooth tiin bilbila biraaf ergi',
+    step2Header: '2. Chrome bilbila keessanii irratti kallattiin feʼuuf:',
+    copiedShort: 'Garagalchameera!',
+    copyLinkBtn: 'Liinkii Copy',
+    chromeStep1: 'Liinkii armaan olii Chrome bilbila Android keessanii irratti banaa.',
+    chromeStep2Prefix: 'Gubbaa mirgaa irraa',
+    chromeStep2Bold: '⋮ (tuqaa 3) → "Install app"',
+    chromeStep2Suffix: 'tuqaa; battalumatti bilbila keessan irratti feʼama!',
   },
   en: {
     installBtn: '📲 Install App',
@@ -59,6 +147,28 @@ const PWA_LABELS: Record<
     closeBtn: 'Close',
     readySub: 'Everything is ready — 1-tap install',
     tapInstallBtn: '📲 Install on My Phone Now',
+    cardTitle: '📲 Android Mobile App (Ezi-Bingo.apk)',
+    installedBadge: 'Installed on Device',
+    apkReadyBadge: 'Native APK Ready',
+    cardDesc: 'Download and install the full Android app (Ezi-Bingo.apk with all 75 bingo caller voices) directly on your phone!',
+    downloadApkBtn: '📲 Download APK',
+    moreOptionsBtn: 'More Options',
+    modalTitle: 'Ezi Bingo — Full Android App',
+    apkDownloadingStatus: '✅ Downloading full Android app (Ezi-Bingo.apk)! Once finished, tap Ezi-Bingo.apk and select "Install".',
+    step1Header: '1. Download / Install Ready Android App',
+    ready100: '100% Ready',
+    downloadApkModalBtn: '📲 Download APK — Get Ezi-Bingo.apk',
+    downloadingHtmlBtn: 'Downloading full app...',
+    downloadedAgainBtn: '✓ Downloaded! Download Again',
+    downloadFullFileBtn: '📥 Download Full Standalone App File',
+    shareFileBtn: 'Share via Telegram / WhatsApp / Bluetooth',
+    step2Header: '2. Install directly from Chrome on your phone:',
+    copiedShort: 'Copied!',
+    copyLinkBtn: 'Copy Link',
+    chromeStep1: 'Open the link above in Chrome on your Android phone.',
+    chromeStep2Prefix: 'Tap',
+    chromeStep2Bold: '⋮ (3 dots) → "Install app"',
+    chromeStep2Suffix: 'in the top-right corner to install immediately!',
   },
 };
 
@@ -116,9 +226,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
         setDownloadedLauncher(true);
-        setShareStatus(
-          '✅ ሙሉው የ Android አፕ (Sun-Bingo.apk) ወርዷል! የወረደውን Sun-Bingo.apk ፋይል በስልክዎ ነክተው በቀጥታ "Install" ይበሉት!'
-        );
+        setShareStatus(pt.apkDownloadingStatus);
         return;
       }
     } catch {
@@ -153,9 +261,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     if (typeof window !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(currentAppUrl).catch(() => {});
       setCopiedUrl(true);
-      setShareStatus(
-        '✓ የ Android App መጫኛ ሊንክ ኮፒ ተደርጓል! በስልክዎ Chrome Browser ላይ ከፍተው "Install App" ይበሉት!'
-      );
+      setShareStatus(pt.copiedShort);
       setTimeout(() => setCopiedUrl(false), 2500);
     }
   };
@@ -201,9 +307,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       setDownloadedLauncher(true);
-      setShareStatus(
-        'ሙሉው የ Android አፕ ፋይል (Sun-Bingo-Android-App.html) ወርዷል! በቴሌግራም፣ ዋትስአፕ፣ Xender ወይም ብሉቱዝ ለማንኛውም Android ስልክ ሲልኩት በቀጥታ ይከፈታል!'
-      );
+      setShareStatus(pt.downloadedAgainBtn);
     } finally {
       setIsGenerating(false);
     }
@@ -226,11 +330,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       ) {
         try {
           await navigator.share({
-            title: 'Sun Bingo (ሳን ቢንጎ) - Android App',
-            text: `🎲 Sun Bingo (ሳን ቢንጎ) የ Android መተግበሪያ!\n📲 በቀጥታ ለመጫን፦ ${currentAppUrl}`,
+            title: 'Sun Bingo - Android App',
+            text: `🎲 Sun Bingo Android App\n📲 ${currentAppUrl}`,
             files: [file],
           });
-          setShareStatus('ሙሉው የ Android አፕ ፋይል በተሳካ ሁኔታ ተልኳል!');
+          setShareStatus(pt.downloadedAgainBtn);
           setIsGenerating(false);
           return;
         } catch {
@@ -281,15 +385,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-sm sm:text-base font-black">
-                  📲 የ Android ስልክ መተግበሪያ (Ezi-Bingo.apk)
+                  {pt.cardTitle}
                 </h3>
                 {isInstalled ? (
                   <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" /> ስልክዎ ላይ ተጭኗል
+                    <CheckCircle2 className="w-3 h-3" /> {pt.installedBadge}
                   </span>
                 ) : (
                   <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-amber-500 text-slate-950">
-                    Native APK Ready
+                    {pt.apkReadyBadge}
                   </span>
                 )}
               </div>
@@ -298,7 +402,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   isDark ? 'text-slate-300' : 'text-slate-600'
                 }`}
               >
-                ሙሉውን የአንድሮይድ መተግበሪያ (`Ezi-Bingo.apk` ከ75ቱም የቢንጎ ድምፆች ጋር) በቀጥታ ስልክዎ ላይ አውርደው ይጫኑ!
+                {pt.cardDesc}
               </p>
             </div>
           </div>
@@ -310,7 +414,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs sm:text-sm font-black flex items-center justify-center gap-2 shadow-lg cursor-pointer no-underline"
             >
               <Download className="w-4 h-4 stroke-[2.5]" />
-              <span>📲 Download APK</span>
+              <span>{pt.downloadApkBtn}</span>
             </a>
             <button
               type="button"
@@ -318,7 +422,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 text-xs sm:text-sm font-black flex items-center justify-center gap-2 shadow-lg cursor-pointer"
             >
               <Smartphone className="w-4 h-4 stroke-[2.5]" />
-              <span>ተጨማሪ አማራጮች</span>
+              <span>{pt.moreOptionsBtn}</span>
             </button>
           </div>
         </div>
@@ -342,7 +446,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 </div>
                 <div>
                   <h3 className="text-base sm:text-lg font-black">
-                    Ezi Bingo — ሙሉ የ Android መተግበሪያ
+                    {pt.modalTitle}
                   </h3>
                   <p className="text-[11px] text-emerald-400 font-bold">
                     {pt.readySub}
@@ -375,10 +479,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               <div className="flex items-center justify-between">
                 <span className="text-xs sm:text-sm font-black text-emerald-400 flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4" />
-                  <span>1. ያለቀለትን ሙሉ የ Android አፕ አውርድ / ጫን</span>
+                  <span>{pt.step1Header}</span>
                 </span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-slate-950">
-                  100% Ready
+                  {pt.ready100}
                 </span>
               </div>
 
@@ -398,14 +502,12 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 download="Ezi-Bingo.apk"
                 onClick={() => {
                   setDownloadedLauncher(true);
-                  setShareStatus(
-                    '✅ ሙሉው የ Android አፕ (Ezi-Bingo.apk) እየወረደ ነው! ሲጨርስ የወረደውን Ezi-Bingo.apk ፋይል ነክተው "Install" ይበሉት!'
-                  );
+                  setShareStatus(pt.apkDownloadingStatus);
                 }}
                 className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer no-underline"
               >
                 <Download className="w-5 h-5 stroke-[2.5]" />
-                <span>📲 Download APK — Ezi-Bingo.apk አውርድና ጫን</span>
+                <span>{pt.downloadApkModalBtn}</span>
               </a>
 
               <button
@@ -417,10 +519,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 <FileDown className="w-5 h-5 stroke-[2.5]" />
                 <span>
                   {isGenerating
-                    ? 'ሙሉውን አፕ በማውረድ ላይ...'
+                    ? pt.downloadingHtmlBtn
                     : downloadedLauncher
-                    ? '✓ ወርዷል! ድጋሚ አውርድ'
-                    : '📥 ሙሉውን የ Android አፕ ፋይል አውርድ'}
+                    ? pt.downloadedAgainBtn
+                    : pt.downloadFullFileBtn}
                 </span>
               </button>
 
@@ -431,7 +533,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-2 shadow cursor-pointer disabled:opacity-50"
               >
                 <Share2 className="w-4 h-4" />
-                <span>በቴሌግራም / ዋትስአፕ / ብሉቱዝ ለሌላ ስልክ ላክ</span>
+                <span>{pt.shareFileBtn}</span>
               </button>
             </div>
 
@@ -443,7 +545,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             >
               <div className="text-xs font-black text-amber-400 flex items-center gap-1.5">
                 <QrCode className="w-4 h-4" />
-                <span>2. በስልክዎ Chrome ላይ በቀጥታ ለመጫን፦</span>
+                <span>{pt.step2Header}</span>
               </div>
 
               <div className="flex items-center gap-2">
@@ -463,7 +565,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   {copiedUrl ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  <span>{copiedUrl ? 'Copied!' : 'ሊንክ Copy'}</span>
+                  <span>{copiedUrl ? pt.copiedShort : pt.copyLinkBtn}</span>
                 </button>
               </div>
 
@@ -476,11 +578,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   />
                 </div>
                 <ol className="list-decimal list-inside space-y-1 text-[11px] opacity-90 leading-relaxed">
+                  <li>{pt.chromeStep1}</li>
                   <li>
-                    ከላይ ያለውን ሊንክ በ Android ስልክዎ <strong>Chrome</strong> ይክፈቱ።
-                  </li>
-                  <li>
-                    ከላይ በቀኝ ጥግ <strong>⋮ (3 ነጥብ) &rarr; &ldquo;Install app&rdquo;</strong> ይበሉት፤ ወዲያውኑ ስልክዎ ላይ ይጫናል!
+                    {pt.chromeStep2Prefix} <strong>{pt.chromeStep2Bold}</strong> {pt.chromeStep2Suffix}
                   </li>
                 </ol>
               </div>

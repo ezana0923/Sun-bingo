@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { Lock, ShieldCheck, X, Eye, EyeOff, KeyRound } from 'lucide-react';
+import { Lock, ShieldCheck, X, Eye, EyeOff, KeyRound, Globe } from 'lucide-react';
 import {
   buildApiUrl,
   clearAdminSession,
   getAdminSession,
   setAdminSession,
 } from '../utils/realtimeRoomClient';
+import { Language } from '../types/bingo';
+import { getAdminTranslations } from '../utils/adminTranslations';
 
 interface AdminLoginModalProps {
   isOpen: boolean;
@@ -14,7 +16,20 @@ interface AdminLoginModalProps {
   isDark: boolean;
   isAdminAuthenticated: boolean;
   onLogout: () => void;
+  language?: Language;
+  onChangeLanguage?: (lang: Language) => void;
 }
+
+const readStoredAdminLang = (): Language => {
+  if (typeof window !== 'undefined') {
+    const s =
+      localStorage.getItem('ezi_selected_language') ||
+      localStorage.getItem('ezi_fast_language') ||
+      localStorage.getItem('ezi_regular_language');
+    if (s === 'am' || s === 'ti' || s === 'om' || s === 'en') return s;
+  }
+  return 'am';
+};
 
 export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
   isOpen,
@@ -23,9 +38,12 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
   isDark,
   isAdminAuthenticated,
   onLogout,
+  language,
+  onChangeLanguage,
 }) => {
   const [pinOrPass, setPinOrPass] = useState('');
   const [username, setUsername] = useState('');
+  const [localLang, setLocalLang] = useState<Language>(language ?? readStoredAdminLang());
   const [usePinMode, setUsePinMode] = useState(() => {
     if (typeof window === 'undefined') return true;
     const h = window.location.hash.toLowerCase();
@@ -35,6 +53,10 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
   const [showPass, setShowPass] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (language) setLocalLang(language);
+  }, [language]);
 
   React.useEffect(() => {
     if (!isOpen || typeof window === 'undefined') return;
@@ -47,16 +69,31 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
 
   if (!isOpen) return null;
 
+  const activeLang = language ?? localLang;
+  const at = getAdminTranslations(activeLang);
+
+  const handleSelectLanguage = (next: Language) => {
+    setLocalLang(next);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('ezi_selected_language', next);
+        localStorage.setItem('ezi_fast_language', next);
+        localStorage.setItem('ezi_regular_language', next);
+      } catch {}
+    }
+    onChangeLanguage?.(next);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     const cleanInput = pinOrPass.trim();
     if (!cleanInput) {
-      setErrorMsg('እባክዎ የአድሚን PIN ወይም የይለፍ ቃል ያስገቡ!');
+      setErrorMsg(at.loginModal.errEmptyCred);
       return;
     }
     if (!usePinMode && !username.trim()) {
-      setErrorMsg('እባክዎ መለያ ስም ያስገቡ!');
+      setErrorMsg(at.loginModal.errEmptyUser);
       return;
     }
 
@@ -81,10 +118,10 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
         setShowPass(false);
         onClose();
       } else {
-        setErrorMsg(data?.error || 'የተሳሳተ የአድሚን መለያ፣ PIN ወይም የይለፍ ቃል!');
+        setErrorMsg(data?.error || at.loginModal.errInvalidCred);
       }
     } catch {
-      setErrorMsg('ከሰርቨር ጋር መገናኘት አልተቻለም። እባክዎ ቆይተው ይሞክሩ።');
+      setErrorMsg(at.common.serverConnError);
     } finally {
       setIsSubmitting(false);
     }
@@ -99,6 +136,27 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
             : 'bg-white border-slate-200 text-slate-900 shadow-slate-400/20'
         }`}
       >
+        {/* Top-left Language Switcher */}
+        <div className="absolute top-4 left-4 flex items-center gap-1">
+          <Globe className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <select
+            value={activeLang}
+            onChange={(e) => handleSelectLanguage(e.target.value as Language)}
+            aria-label={at.header.selectLanguage}
+            className={`text-[10px] font-black rounded-lg px-1.5 py-1 border focus:outline-none cursor-pointer ${
+              isDark
+                ? 'bg-slate-800 border-slate-700 text-amber-300'
+                : 'bg-slate-100 border-slate-300 text-slate-800'
+            }`}
+          >
+            {at.langOptions.map((opt) => (
+              <option key={opt.code} value={opt.code}>
+                {opt.flag} {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
         {/* Close Button */}
         <button
           type="button"
@@ -106,22 +164,22 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
           className={`absolute top-4 right-4 p-1.5 rounded-full transition-colors cursor-pointer ${
             isDark ? 'text-slate-400 hover:text-white hover:bg-slate-800' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
           }`}
-          title="ዝጋ"
+          title={at.common.close}
         >
           <X className="w-5 h-5" />
         </button>
 
         {/* Modal Header */}
-        <div className="text-center space-y-2 pt-1">
+        <div className="text-center space-y-2 pt-4">
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-amber-600 text-slate-950 flex items-center justify-center mx-auto shadow-md">
             <Lock className="w-6 h-6" />
           </div>
           <div>
             <h3 className="text-base sm:text-lg font-black tracking-tight">
-              የአድሚን እና ኤጀንት መግቢያ
+              {at.loginModal.title}
             </h3>
             <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              ዋና አድሚን ወይም የተፈቀደ ኤጀንት ዳሽቦርድ መዳረሻ
+              {at.loginModal.subtitle}
             </p>
           </div>
         </div>
@@ -132,8 +190,8 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
               <ShieldCheck className="w-4 h-4" />
               <span>
                 {getAdminSession()?.role === 'agent'
-                  ? `እንደ ኤጀንት (${getAdminSession()?.name}) ገብተዋል!`
-                  : 'በአሁኑ ሰዓት እንደ ዋና አድሚን ገብተዋል!'}
+                  ? at.loginModal.loggedInAsAgent(getAdminSession()?.name || 'Agent')
+                  : at.loginModal.loggedInAsSuperAdmin}
               </span>
             </div>
             <div className="flex gap-2">
@@ -145,7 +203,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                 }}
                 className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer shadow-xs"
               >
-                ወደ አድሚን ፓነል ሂድ ➔
+                {at.loginModal.goToPanel}
               </button>
               <button
                 type="button"
@@ -156,7 +214,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                 }}
                 className="py-2.5 px-4 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-400 border border-rose-500/40 font-bold text-xs cursor-pointer"
               >
-                ቆልፈህ ውጣ
+                {at.loginModal.lockAndExit}
               </button>
             </div>
           </div>
@@ -176,7 +234,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                ፈጣን PIN
+                {at.loginModal.quickPinTab}
               </button>
               <button
                 type="button"
@@ -190,21 +248,21 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                Username & Password
+                {at.loginModal.userPassTab}
               </button>
             </div>
 
             {!usePinMode && (
               <div>
                 <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                  መለያ ስም፦
+                  {at.loginModal.usernameLabel}
                 </label>
                 <input
                   type="text"
                   autoComplete="off"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="መለያ ስም ያስገቡ"
+                  placeholder={at.loginModal.usernamePlaceholder}
                   className={`w-full px-3 py-2 rounded-xl text-xs font-semibold border focus:outline-none focus:ring-2 focus:ring-amber-500 ${
                     isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-slate-50 border-slate-300'
                   }`}
@@ -214,7 +272,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
 
             <div>
               <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                {usePinMode ? 'የአድሚን ሚስጥር PIN፦' : 'የይለፍ ቃል፦'}
+                {usePinMode ? at.loginModal.pinLabel : at.loginModal.passwordLabel}
               </label>
               <div className="relative">
                 <input
@@ -233,7 +291,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                   type="button"
                   onClick={() => setShowPass(!showPass)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
-                  title={showPass ? 'ደብቅ' : 'አሳይ'}
+                  title={showPass ? at.common.hide : at.common.show}
                 >
                   {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -252,7 +310,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
               className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition-all active:scale-97 disabled:opacity-60"
             >
               <KeyRound className="w-4 h-4" />
-              <span>{isSubmitting ? 'በማረጋገጥ ላይ...' : 'አረጋግጥ እና ግባ'}</span>
+              <span>{isSubmitting ? at.loginModal.verifying : at.loginModal.verifyAndSignIn}</span>
             </button>
           </form>
         )}
