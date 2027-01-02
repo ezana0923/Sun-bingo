@@ -2068,7 +2068,7 @@ export default function App() {
   useEffect(() => {
     if (viewMode !== 'admin') return;
     refreshAdminLiveState();
-    const timer = window.setInterval(refreshAdminLiveState, 5000);
+    const timer = window.setInterval(refreshAdminLiveState, 15000);
     return () => window.clearInterval(timer);
   }, [viewMode, refreshAdminLiveState]);
 
@@ -2097,7 +2097,7 @@ export default function App() {
         .catch(() => {});
     };
     sendPresence();
-    const timer = window.setInterval(sendPresence, 15000);
+    const timer = window.setInterval(sendPresence, 45000);
     return () => window.clearInterval(timer);
   }, [isLoggedIn, showGameHub, gameMode, viewMode, currentUserPhone, currentUserName]);
 
@@ -2119,7 +2119,7 @@ export default function App() {
         .catch(() => {});
     };
     fetchCounts();
-    const timer = window.setInterval(fetchCounts, 15000);
+    const timer = window.setInterval(fetchCounts, 45000);
     return () => window.clearInterval(timer);
   }, [isLoggedIn, showGameHub]);
 

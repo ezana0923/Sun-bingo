@@ -793,7 +793,7 @@ function connectEventSource() {
   if (sseInstance && sseInstance.readyState !== EventSource.CLOSED) return;
 
   try {
-    const sseUrl = buildApiUrl('/api/live-room/stream');
+    const sseUrl = buildApiUrl(`/api/live-room/stream?adsVer=${lastKnownHomeAdsVersion}`);
     const es = new EventSource(sseUrl, { withCredentials: true });
     sseInstance = es;
 
@@ -869,8 +869,10 @@ function connectEventSource() {
       es.close();
       sseInstance = null;
       setTimeout(() => {
-        if (listeners.size > 0) connectEventSource();
-      }, 2000);
+        if (listeners.size > 0 && (!wsInstance || wsInstance.readyState !== WebSocket.OPEN)) {
+          connectEventSource();
+        }
+      }, 8000);
     };
   } catch {
     // ignore
@@ -941,13 +943,12 @@ function startPollingBackup() {
         // ignore
       });
   };
-  fetchLatest(true);
-  pollTimer = setInterval(() => fetchLatest(false), 1200);
+  fetchLatest(false);
+  pollTimer = setInterval(() => fetchLatest(false), 10000);
 }
 
 function connectWebSocket() {
   if (typeof window === 'undefined') return;
-  connectEventSource();
   startPollingBackup();
 
   if (
@@ -968,6 +969,14 @@ function connectWebSocket() {
     ws.onopen = () => {
       isWsConnected = true;
       lastRealtimePushAt = Date.now();
+      // Close fallback SSE stream whenever WebSocket is active to prevent duplicate traffic
+      if (sseInstance) {
+        try {
+          sseInstance.close();
+        } catch {}
+        sseInstance = null;
+        isSseConnected = false;
+      }
     };
 
     ws.onmessage = (event) => {
@@ -1032,19 +1041,26 @@ function connectWebSocket() {
 
     ws.onclose = () => {
       wsInstance = null;
+      if (listeners.size > 0) {
+        connectEventSource();
+      }
       if (reconnectTimer) clearTimeout(reconnectTimer);
       reconnectTimer = setTimeout(() => {
         if (listeners.size > 0) {
           connectWebSocket();
         }
-      }, 1500);
+      }, 3000);
     };
 
     ws.onerror = () => {
-      // SSE and 950ms polling keep real-time sync active
+      if (listeners.size > 0 && !sseInstance) {
+        connectEventSource();
+      }
     };
   } catch {
-    // SSE and 950ms polling keep real-time sync active
+    if (listeners.size > 0) {
+      connectEventSource();
+    }
   }
 }
 

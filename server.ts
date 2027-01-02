@@ -1236,6 +1236,8 @@ function getRoomByMode(
 const wsClients = new Set<WebSocket>();
 const wsAliveSet = new WeakSet<WebSocket>();
 const sseClients = new Set<express.Response>();
+const kenoSockets = new Set<WebSocket>();
+const raminoLobbySockets = new Set<WebSocket>();
 
 function safeWsSend(client: WebSocket, payload: string): boolean {
   if (client.readyState !== WebSocket.OPEN) {
@@ -1357,8 +1359,8 @@ function broadcastRealtimeSync(changedMode?: 'fast' | 'regular' | 'both') {
   });
 
   for (const client of openWsClients) {
-    // Skip sending Bingo room snapshots to players currently seated inside an active Ramino match
-    if (raminoTableSockets.has(client)) continue;
+    // Skip sending Bingo room snapshots to players currently inside Ramino or Keno screens
+    if (raminoTableSockets.has(client) || kenoSockets.has(client)) continue;
     safeWsSend(client, payload);
   }
 
@@ -7498,6 +7500,8 @@ app.get('/api/live-room/stream', (req, res) => {
 
   sseClients.add(res);
 
+  const clientAdsVer = Number(req.query.adsVer ?? -1);
+  const includeHomeAds = clientAdsVer !== homeHeroAdsVersion;
   const { roomsObj, lockedObj } = serializeFastRoomsSnapshot();
   const initialPayload = JSON.stringify({
     type: 'room:sync',
@@ -7510,7 +7514,7 @@ app.get('/api/live-room/stream', (req, res) => {
     regularLockedCartelas: Array.from(regularRoomLockedCartelas.values()),
     bankAccounts: persistedBankAccounts,
     homeAdsEnabled: persistedHomeAdsEnabled,
-    homeHeroAds: persistedHomeHeroAds,
+    ...(includeHomeAds ? { homeHeroAds: persistedHomeHeroAds } : {}),
     homeHeroAdsVersion,
     requireDepositApproval: adminPinConfig.requireDepositApproval,
     depositBonusEnabled: adminPinConfig.depositBonusEnabled !== false,
@@ -7520,11 +7524,9 @@ app.get('/api/live-room/stream', (req, res) => {
     timestamp: Date.now(),
   });
   safeSseWrite(res, initialPayload);
-  broadcastRealtimeSync();
 
   req.on('close', () => {
     sseClients.delete(res);
-    broadcastRealtimeSync();
   });
   res.on('error', () => {
     sseClients.delete(res);
@@ -11980,12 +11982,28 @@ function serializeKenoLiveState() {
 }
 
 function broadcastKenoLiveState() {
-  if (wsClients.size === 0) return;
+  if (kenoSockets.size === 0) return;
   const payload = JSON.stringify({
     type: 'keno:state:sync',
     state: serializeKenoLiveState(),
   });
-  for (const client of wsClients) {
+  for (const client of kenoSockets) {
+    safeWsSend(client, payload);
+  }
+}
+
+function broadcastKenoTick() {
+  if (kenoSockets.size === 0) return;
+  const payload = JSON.stringify({
+    type: 'keno:tick',
+    roundNumber: kenoLiveState.roundNumber,
+    phase: kenoLiveState.phase,
+    countdownSeconds: kenoLiveState.countdownSeconds,
+    cooldownSeconds: kenoLiveState.cooldownSeconds,
+    isPaused: kenoAdminConfig.isPaused,
+    serverTimestamp: Date.now(),
+  });
+  for (const client of kenoSockets) {
     safeWsSend(client, payload);
   }
 }
@@ -12012,7 +12030,7 @@ function startKenoServerLoop() {
     if (kenoLiveState.phase === 'betting') {
       if (kenoLiveState.countdownSeconds > 1) {
         kenoLiveState.countdownSeconds -= 1;
-        broadcastKenoLiveState();
+        broadcastKenoTick();
       } else {
         const balls = generateServerKenoDraw();
         kenoLiveState.phase = 'drawing';
@@ -12069,7 +12087,7 @@ function startKenoServerLoop() {
     if (kenoLiveState.phase === 'cooldown') {
       if (kenoLiveState.cooldownSeconds > 1) {
         kenoLiveState.cooldownSeconds -= 1;
-        broadcastKenoLiveState();
+        broadcastKenoTick();
       } else {
         kenoLiveState.roundNumber += 1;
         kenoLiveState.phase = 'betting';
@@ -13511,27 +13529,32 @@ function serializePublicRoomsList() {
 }
 
 function broadcastRaminoLobbySync() {
-  if (wsClients.size === 0) return;
+  if (raminoLobbySockets.size === 0) return;
   const payload = JSON.stringify({
     type: 'ramino:lobby:sync',
     rooms: serializePublicRoomsList(),
     timestamp: Date.now(),
   });
-  for (const client of wsClients) {
+  for (const client of raminoLobbySockets) {
     safeWsSend(client, payload);
   }
 }
 
 function broadcastPrivateRoomSnapshot(room: RaminoPrivateRoomRecord) {
-  if (wsClients.size === 0) return;
+  if (raminoLobbySockets.size === 0 && raminoTableSockets.size === 0) return;
   const { voiceAccessKey: _hiddenVoiceKey, ...publicRoomSnap } = room;
   void _hiddenVoiceKey;
   const payload = JSON.stringify({
     type: 'ramino:private-room:sync',
     room: publicRoomSnap,
   });
-  for (const client of wsClients) {
+  for (const client of raminoLobbySockets) {
     safeWsSend(client, payload);
+  }
+  for (const [sock, meta] of raminoTableSockets.entries()) {
+    if (meta.roomCode === room.code && !raminoLobbySockets.has(sock)) {
+      safeWsSend(sock, payload);
+    }
   }
 }
 
@@ -17057,7 +17080,7 @@ async function startServer() {
     void gracefulFlushAndExit();
   });
 
-  // Render.com Free Tier Keep-Alive / Wake-Up Self-Ping (runs every 4 minutes, drains body cleanly)
+  // Render.com Free Tier Keep-Alive / Wake-Up Self-Ping (runs every 10 minutes — safely inside 15m sleep window)
   setInterval(() => {
     const urls = [
       process.env.RENDER_EXTERNAL_URL,
@@ -17074,7 +17097,7 @@ async function startServer() {
         break;
       }
     }
-  }, 4 * 60 * 1000);
+  }, 10 * 60 * 1000);
 
   const httpServer = http.createServer(app);
   const wss = new WebSocketServer({
@@ -17112,6 +17135,8 @@ async function startServer() {
     for (const wsClient of wsClients) {
       if (!wsAliveSet.has(wsClient)) {
         wsClients.delete(wsClient);
+        kenoSockets.delete(wsClient);
+        raminoLobbySockets.delete(wsClient);
         raminoTableSockets.delete(wsClient);
         leaveRaminoVoiceRoom(wsClient);
         try {
@@ -17157,21 +17182,7 @@ async function startServer() {
           timestamp: Date.now(),
         })
       );
-      safeWsSend(
-        ws,
-        JSON.stringify({
-          type: 'keno:state:sync',
-          state: serializeKenoLiveState(),
-        })
-      );
-      safeWsSend(
-        ws,
-        JSON.stringify({
-          type: 'ramino:lobby:sync',
-          rooms: serializePublicRoomsList(),
-          timestamp: Date.now(),
-        })
-      );
+      // Only push Bingo state immediately; Keno/Ramino lobby snapshots are sent on explicit subscribe
     } catch {
       // ignore
     }
@@ -17182,7 +17193,34 @@ async function startServer() {
         const msg = JSON.parse(String(raw));
         if (!msg || typeof msg.type !== 'string') return;
 
-        if (msg.type === 'ramino:table:join') {
+        if (msg.type === 'keno:subscribe') {
+          kenoSockets.add(ws);
+          if (ws.readyState === WebSocket.OPEN) {
+            safeWsSend(
+              ws,
+              JSON.stringify({
+                type: 'keno:state:sync',
+                state: serializeKenoLiveState(),
+              })
+            );
+          }
+        } else if (msg.type === 'keno:unsubscribe') {
+          kenoSockets.delete(ws);
+        } else if (msg.type === 'ramino:lobby:subscribe') {
+          raminoLobbySockets.add(ws);
+          if (ws.readyState === WebSocket.OPEN) {
+            safeWsSend(
+              ws,
+              JSON.stringify({
+                type: 'ramino:lobby:sync',
+                rooms: serializePublicRoomsList(),
+                timestamp: Date.now(),
+              })
+            );
+          }
+        } else if (msg.type === 'ramino:lobby:unsubscribe') {
+          raminoLobbySockets.delete(ws);
+        } else if (msg.type === 'ramino:table:join') {
           const roomCode = String(msg.roomCode || '').trim().toUpperCase();
           const playerId = String(msg.playerId || '').trim();
           if (roomCode && playerId) {
@@ -17446,13 +17484,16 @@ async function startServer() {
     });
 
     ws.on('close', () => {
+      kenoSockets.delete(ws);
+      raminoLobbySockets.delete(ws);
       raminoTableSockets.delete(ws);
       leaveRaminoVoiceRoom(ws);
       wsClients.delete(ws);
-      broadcastRealtimeSync();
     });
 
     ws.on('error', () => {
+      kenoSockets.delete(ws);
+      raminoLobbySockets.delete(ws);
       raminoTableSockets.delete(ws);
       leaveRaminoVoiceRoom(ws);
       wsClients.delete(ws);

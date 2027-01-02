@@ -1769,6 +1769,9 @@ export const FastKenoScreen: React.FC<FastKenoScreenProps> = ({
         ws = new WebSocket(wsUrl);
         ws.onopen = () => {
           wsOpen = true;
+          try {
+            ws?.send(JSON.stringify({ type: 'keno:subscribe' }));
+          } catch {}
         };
         ws.onmessage = (evt) => {
           if (!active) return;
@@ -1776,6 +1779,13 @@ export const FastKenoScreen: React.FC<FastKenoScreenProps> = ({
             const msg = JSON.parse(String(evt.data));
             if (msg?.type === 'keno:state:sync' && msg.state) {
               applyServerKenoState(msg.state);
+            } else if (msg?.type === 'keno:tick') {
+              if (typeof msg.countdownSeconds === 'number' && msg.phase === 'betting') {
+                setCountdownSeconds(msg.countdownSeconds);
+              }
+              if (typeof msg.isPaused === 'boolean') {
+                setIsAdminPaused(msg.isPaused);
+              }
             } else if (msg?.type === 'keno:admin:sync') {
               setIsAdminPaused(Boolean(msg.isPaused));
             }
@@ -1784,7 +1794,7 @@ export const FastKenoScreen: React.FC<FastKenoScreenProps> = ({
         ws.onclose = () => {
           wsOpen = false;
           if (active) {
-            reconnectTimer = setTimeout(connectWs, 1500);
+            reconnectTimer = setTimeout(connectWs, 3000);
           }
         };
         ws.onerror = () => {
@@ -1797,7 +1807,7 @@ export const FastKenoScreen: React.FC<FastKenoScreenProps> = ({
     connectWs();
     const backupTimer = window.setInterval(() => {
       if (!wsOpen) hydrate();
-    }, 3500);
+    }, 10000);
 
     return () => {
       active = false;

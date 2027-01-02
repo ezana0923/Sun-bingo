@@ -5930,7 +5930,9 @@ export const ModernRaminoGame: React.FC<ModernRaminoGameProps> = ({
 
         ws.onopen = () => {
           wsOpen = true;
-          fetchServerOpenRooms();
+          try {
+            ws?.send(JSON.stringify({ type: 'ramino:lobby:subscribe' }));
+          } catch {}
           const activeCode = activeMultiplayerRoomCodeRef.current;
           if (activeCode) {
             ws?.send(
@@ -6035,10 +6037,10 @@ export const ModernRaminoGame: React.FC<ModernRaminoGameProps> = ({
           }
         } catch {}
       }
-      if (!code || viewRef.current === 'lobby') {
+      if (!wsOpen && (!code || viewRef.current === 'lobby')) {
         fetchServerOpenRooms();
       }
-    }, 3000);
+    }, 15000);
 
     return () => {
       active = false;
@@ -6449,7 +6451,7 @@ export const ModernRaminoGame: React.FC<ModernRaminoGameProps> = ({
           }
         }
       }
-    }, 1500);
+    }, 5000);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPrivateModalOpen, privateCode, playerSeatCount, privateStake, privateTurnTime, privateJokerConfig]);

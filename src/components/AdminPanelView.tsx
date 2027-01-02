@@ -750,7 +750,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   useEffect(() => {
     if (!isAdminAuthenticated) return;
     fetchKenoAndRaminoAdminData();
-    const timer = window.setInterval(fetchKenoAndRaminoAdminData, 4000);
+    const timer = window.setInterval(fetchKenoAndRaminoAdminData, 12000);
     return () => window.clearInterval(timer);
   }, [isAdminAuthenticated, fetchKenoAndRaminoAdminData]);
 
@@ -889,7 +889,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         .catch(() => {});
     };
     fetchOnline();
-    const fetchTimer = window.setInterval(fetchOnline, 8000);
+    const fetchTimer = window.setInterval(fetchOnline, 25000);
     const tickTimer = window.setInterval(() => setLiveNowMs(Date.now()), 5000);
     return () => {
       window.clearInterval(fetchTimer);
